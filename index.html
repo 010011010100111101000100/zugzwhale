@@ -2440,48 +2440,131 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   let voices = [];
   const loadVoices = () => { try { voices = synth ? synth.getVoices() : []; } catch (e) { voices = []; } };
   if (synth) { loadVoices(); try { synth.onvoiceschanged = loadVoices; } catch (e) { } }
-  const prefs = Object.assign({ on: true, voice: '', rate: 1 }, ZW.store.get('coach', {}));
+  const prefs = Object.assign({ on: true, voice: '', rate: 0.96 }, ZW.store.get('coach', {}));
   const savePrefs = () => ZW.store.set('coach', prefs);
   let speaking = false;
   const listeners = new Set();
   const setSpeaking = (v) => { speaking = v; document.querySelectorAll('.coachav').forEach(e => e.classList.toggle('speaking', v)); listeners.forEach(f => f(v)); };
 
+  const FILE_SAY = { a: 'ay', b: 'bee', c: 'see', d: 'dee', e: 'ee', f: 'eff', g: 'gee', h: 'aitch' };
+  const NUM_SAY = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+  const sqSay = (f, r) => FILE_SAY[f] + ' ' + NUM_SAY[+r];
+  const PIECE_SAY = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
+
   function sanToWords(text) {
     return text
       .replace(/\bO-O-O\b/g, 'castles queenside')
       .replace(/\bO-O\b/g, 'castles kingside')
-      .replace(/\b([KQRBN])([a-h]?[1-8]?)(x?)([a-h][1-8])(=[QRBN])?([+#]?)/g, (m, p, d, x, sq, pr, ch) => {
-        const words = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
-        let out = words[p] + (d ? ' ' + d : '') + (x ? ' takes ' : ' to ') + sq[0] + ' ' + sq[1];
-        if (pr) out += ' promotes to ' + words[pr[1]];
-        if (ch === '+') out += ' check';
-        if (ch === '#') out += ' checkmate';
+      .replace(/\b([KQRBN])([a-h]?[1-8]?)(x?)([a-h])([1-8])(=[QRBN])?([+#]?)/g, (m, p, d, x, f, r, pr, ch) => {
+        let out = PIECE_SAY[p] + (d ? ' ' + (FILE_SAY[d] || NUM_SAY[+d] || d) : '') + (x ? ' takes ' : ' to ') + sqSay(f, r);
+        if (pr) out += ' promotes to ' + PIECE_SAY[pr[1]];
+        if (ch === '+') out += ', check';
+        if (ch === '#') out += ', checkmate';
         return out;
       })
-      .replace(/\b([a-h])x([a-h][1-8])([+#]?)/g, (m, f, sq, ch) => f + ' takes ' + sq[0] + ' ' + sq[1] + (ch === '+' ? ' check' : ch === '#' ? ' checkmate' : ''))
-      .replace(/\b([a-h])([1-8])\b/g, '$1 $2');
+      .replace(/\b([a-h])x([a-h])([1-8])(=[QRBN])?([+#]?)/g, (m, f, f2, r, pr, ch) => FILE_SAY[f] + ' pawn takes ' + sqSay(f2, r) + (pr ? ' promotes to ' + PIECE_SAY[pr[1]] : '') + (ch === '+' ? ', check' : ch === '#' ? ', checkmate' : ''))
+      .replace(/\b([a-h])([1-8])(=[QRBN])?([+#]?)(?![\w])/g, (m, f, r, pr, ch) => sqSay(f, r) + (pr ? ' promotes to ' + PIECE_SAY[pr[1]] : '') + (ch === '+' ? ', check' : ch === '#' ? ', checkmate' : ''));
   }
+
   function cleanForSpeech(t) {
-    return sanToWords(String(t)).replace(/[★✓?!]+(?=\s|$)/g, '').replace(/[^\w\s.,;:'%+\-]/g, ' ').replace(/\s+/g, ' ').trim();
+    return sanToWords(String(t))
+      .replace(/\be\.g\./gi, 'for example')
+      .replace(/\bvs\.?\b/gi, 'versus')
+      .replace(/\bi\.e\./gi, 'that is')
+      .replace(/(\d)\s*[–-]\s*(\d)/g, '$1 to $2')
+      .replace(/[—–]/g, ', ')
+      .replace(/…/g, '.')
+      .replace(/\?!|!\?|\?\?|!!/g, '')
+      .replace(/[★✓]/g, '')
+      .replace(/[^\p{L}\p{N}\s.,;:'%+!?\-]/gu, ' ')
+      .replace(/\s+([.,;:!?])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function chunksOf(text) {
+    const out = [];
+    String(text).split(/\n\s*\n/).forEach((para, pi, arr) => {
+      const clean = cleanForSpeech(para);
+      if (!clean) return;
+      const sentences = clean.split(/(?<=[.!?])\s+/);
+      const merged = [];
+      let buf = '';
+      sentences.forEach(sn => {
+        buf = buf ? buf + ' ' + sn : sn;
+        if (buf.length >= 40) { merged.push(buf); buf = ''; }
+      });
+      if (buf) { if (merged.length && buf.length < 20) merged[merged.length - 1] += ' ' + buf; else merged.push(buf); }
+      merged.forEach((m, i) => {
+        if (m.length <= 230) { out.push({ text: m, pause: i === merged.length - 1 && pi < arr.length - 1 ? 520 : 240 }); return; }
+        const bits = m.split(/(?<=[,;:])\s+/);
+        let cur = '';
+        bits.forEach(bt => { if ((cur + ' ' + bt).length > 200 && cur) { out.push({ text: cur, pause: 140 }); cur = bt; } else cur = cur ? cur + ' ' + bt : bt; });
+        if (cur) out.push({ text: cur, pause: 240 });
+      });
+    });
+    return out;
+  }
+
+  const GOOD = /natural|neural|premium|enhanced|siri|online|wavenet|studio/i;
+  const NAMED = /\b(aria|jenny|guy|ryan|sonia|libby|michelle|davis|samantha|ava|allison|serena|daniel|karen|moira|tessa|oliver|google (us|uk) english)\b/i;
+  const BAD = /espeak|compact|fred|albert|zarvox|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|junior|kathy|organ|princess|ralph|trinoids|whisper|wobble|superstar|agnes|bruce|vicki|novelty|ting-ting|sin-ji/i;
+  function voiceScore(v) {
+    if (!/^en[-_]/i.test(v.lang)) return -100;
+    let sc = 0;
+    if (GOOD.test(v.name)) sc += 50;
+    if (NAMED.test(v.name)) sc += 25;
+    if (/^en[-_](us|gb)/i.test(v.lang)) sc += 8;
+    if (BAD.test(v.name)) sc -= 80;
+    if (v.localService === false) sc += 6;
+    return sc;
+  }
+  function rankedVoices() {
+    if (!voices.length) loadVoices();
+    return voices.slice().sort((a, b) => voiceScore(b) - voiceScore(a));
   }
   function pickVoice() {
-    if (!voices.length) loadVoices();
     if (prefs.voice) { const v = voices.find(x => x.name === prefs.voice); if (v) return v; }
-    return voices.find(v => /^en[-_]/i.test(v.lang) && /natural|google|samantha|daniel|karen|zira|aria|jenny/i.test(v.name)) || voices.find(v => /^en[-_]/i.test(v.lang)) || null;
+    const r = rankedVoices();
+    return r.length && voiceScore(r[0]) > -100 ? r[0] : null;
   }
-  function stop() { try { if (synth) synth.cancel(); } catch (e) { } setSpeaking(false); }
+
+  let token = 0, keepAlive = 0;
+  function stop() {
+    token++;
+    clearInterval(keepAlive);
+    try { if (synth) synth.cancel(); } catch (e) { }
+    setSpeaking(false);
+  }
   function say(text) {
     if (!prefs.on || !synth || !text) return;
-    try {
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(cleanForSpeech(text));
-      const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = prefs.rate; u.pitch = 1;
-      u.onstart = () => setSpeaking(true);
-      u.onend = () => setSpeaking(false);
-      u.onerror = () => setSpeaking(false);
-      synth.speak(u);
-    } catch (e) { setSpeaking(false); }
+    const parts = chunksOf(text);
+    if (!parts.length) return;
+    try { synth.cancel(); } catch (e) { }
+    const my = ++token;
+    clearInterval(keepAlive);
+    keepAlive = setInterval(() => { try { if (synth.speaking && !synth.paused) { synth.pause(); synth.resume(); } } catch (e) { } }, 9000);
+    const v = pickVoice();
+    let i = 0;
+    const finish = () => { if (my === token) { clearInterval(keepAlive); setSpeaking(false); } };
+    const next = () => {
+      if (my !== token) return;
+      if (i >= parts.length) { finish(); return; }
+      const part = parts[i++];
+      try {
+        const u = new SpeechSynthesisUtterance(part.text);
+        if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+        u.rate = Math.max(0.6, Math.min(1.5, prefs.rate));
+        u.pitch = /\?$/.test(part.text) ? 1.06 : 1;
+        u.onstart = () => { if (my === token) setSpeaking(true); };
+        let moved = false;
+        const go = () => { if (moved) return; moved = true; setTimeout(next, part.pause); };
+        u.onend = go;
+        u.onerror = (e) => { if (e && (e.error === 'canceled' || e.error === 'interrupted')) return; go(); };
+        synth.speak(u);
+      } catch (e) { finish(); }
+    };
+    next();
   }
 
   function bubble(text, opts) {
@@ -2508,21 +2591,24 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     wrap.innerHTML = '<h3>🎙 Coach voice</h3>';
     if (!synth) { wrap.appendChild(Object.assign(document.createElement('p'), { className: 'muted small', textContent: 'Your browser does not support speech, so the coach will only write.' })); return wrap; }
     const row = document.createElement('div'); row.className = 'row wrap gap';
-    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Coach voice'); sel.style.flex = '1 1 160px';
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Coach voice'); sel.style.flex = '1 1 180px';
     const fill = () => {
       sel.innerHTML = '';
-      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Automatic'; sel.appendChild(o0);
-      const en = voices.filter(v => /^en/i.test(v.lang)), rest = voices.filter(v => !/^en/i.test(v.lang));
-      en.concat(rest).forEach(v => { const o = document.createElement('option'); o.value = v.name; o.textContent = v.name + ' (' + v.lang + ')'; sel.appendChild(o); });
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Best available (automatic)'; sel.appendChild(o0);
+      const r = rankedVoices().filter(v => voiceScore(v) > -100);
+      r.forEach((v, i) => { const o = document.createElement('option'); o.value = v.name; o.textContent = (i < 3 && voiceScore(v) >= 25 ? '★ ' : '') + v.name + ' (' + v.lang + ')'; sel.appendChild(o); });
       sel.value = prefs.voice;
     };
     fill();
     listeners.add(function refresh() { if (!document.body.contains(sel)) { listeners.delete(refresh); return; } if (sel.options.length <= 1 && voices.length) fill(); });
-    sel.onchange = () => { prefs.voice = sel.value; savePrefs(); say('Hello! I am your chess coach.'); };
-    const rate = document.createElement('input'); rate.type = 'range'; rate.min = '0.7'; rate.max = '1.4'; rate.step = '0.1'; rate.value = String(prefs.rate); rate.setAttribute('aria-label', 'Speaking speed'); rate.style.flex = '1 1 100px';
-    rate.onchange = () => { prefs.rate = +rate.value; savePrefs(); say('This is how fast I speak.'); };
-    row.append(sel, rate);
+    sel.onchange = () => { prefs.voice = sel.value; savePrefs(); say('Hello! I am your chess coach. Knight to eff three.'); };
+    const speed = document.createElement('input'); speed.type = 'range'; speed.min = '0.7'; speed.max = '1.3'; speed.step = '0.05'; speed.value = String(prefs.rate); speed.setAttribute('aria-label', 'Speaking speed'); speed.style.flex = '1 1 100px';
+    speed.onchange = () => { prefs.rate = +speed.value; savePrefs(); say('This is how fast I speak.'); };
+    const test = document.createElement('button'); test.type = 'button'; test.textContent = '▶ Test voice';
+    test.onclick = () => { const was = prefs.on; prefs.on = true; say('Hello! I am your chess coach. Let us play some chess. Knight takes eff three, check!'); prefs.on = was; };
+    row.append(sel, speed, test);
     wrap.appendChild(row);
+    wrap.appendChild(Object.assign(document.createElement('p'), { className: 'muted small', textContent: 'The voice comes from your device. For the most natural sound pick a voice marked Natural, Online or Enhanced (Edge and Safari have great ones), or a Google voice in Chrome.' }));
     return wrap;
   }
 
@@ -2742,6 +2828,435 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 (function () {
   'use strict';
   const ZW = window.ZW, C = ZW.Chess;
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const pieceOf = (pos, m) => pos.board[C.mFrom(m)] & 7;
+  const PAWN = C.P, KNIGHT = C.N, BISHOP = C.B, ROOK = C.R, QUEEN = C.Q, KING = C.K;
+  const NAMES = { 1: 'pawn', 2: 'knight', 3: 'bishop', 4: 'rook', 5: 'queen', 6: 'king' };
+
+  function lineLesson(o) {
+    const pos = new C.Position(o.fen || START);
+    const side = o.human === 'b' ? C.BLACK : C.WHITE;
+    const toks = o.moves.trim().split(/\s+/);
+    const notes = o.notes || {};
+    const steps = [];
+    let ply = 0;
+    while (ply < toks.length && pos.turn !== side) {
+      const m = pos.parseSAN(toks[ply]);
+      if (!m) throw new Error(o.id + ': illegal ' + toks[ply]);
+      pos.makeMove(m); ply++;
+    }
+    let first = true;
+    while (ply < toks.length) {
+      const m = pos.parseSAN(toks[ply]);
+      if (!m) throw new Error(o.id + ': illegal ' + toks[ply] + ' at ' + pos.getFen());
+      const uci = pos.toUCI(m), san = toks[ply];
+      const fromSq = C.sqName(C.mFrom(m));
+      const step = {
+        text: notes[ply + 1] || 'Continue the line with ' + san + '.',
+        solutions: [uci],
+        marks: [],
+        hint: 'The move starts from ' + fromSq + '.',
+        wrong: 'That is not the move in this line. Re-read what the coach said, or press Hint.'
+      };
+      if (first) { step.fen = pos.getFen(); step.human = side; first = false; if (o.intro) step.text = o.intro + '\n\n' + step.text; }
+      pos.makeMove(m); ply++;
+      if (ply < toks.length) {
+        const r = pos.parseSAN(toks[ply]);
+        if (!r) throw new Error(o.id + ': illegal reply ' + toks[ply] + ' at ' + pos.getFen());
+        step.reply = pos.toUCI(r);
+        step.ok = notes[ply + 1] || ('The opponent replied ' + toks[ply] + '.');
+        pos.makeMove(r); ply++;
+      } else step.ok = notes[ply] || 'Done!';
+      steps.push(step);
+    }
+    if (o.outro) steps.push({ info: true, text: o.outro });
+    return { id: o.id, icon: o.icon, group: o.group, title: o.title, blurb: o.blurb, steps };
+  }
+
+  const S = (o) => o;
+  const LESSONS = [];
+
+  LESSONS.push({
+    id: 'pawncap', icon: '♟', group: 'How the game works', title: 'How pawns capture',
+    blurb: 'Pawns walk straight but take diagonally.',
+    steps: [
+      { fen: '4k3/8/8/3p1p2/4P3/8/8/4K3 w - - 0 1', accept: (p, m) => pieceOf(p, m) === PAWN && !!(C.mFlags(m) & C.F_CAP), marks: ['d5', 'f5'], text: 'A pawn moves straight ahead, but it captures one square diagonally forward. Your pawn on e4 attacks d5 and f5. Capture one of the black pawns.', wrong: 'Use your pawn to take one of the black pawns diagonally.' },
+      { fen: '4k3/8/8/4p3/4P3/8/8/4K1N1 w - - 0 1', accept: (p, m) => pieceOf(p, m) === KNIGHT, text: 'Now the pawns face each other. A pawn can never capture straight ahead, so the two pawns are blocked and cannot move. Bring a different piece into play: move your knight.', wrong: 'Your pawn is blocked and cannot capture the pawn in front of it. Move the knight.' },
+      { info: true, text: 'Remember: forward to move, diagonal to capture. The only odd extras are the double step from the start and en passant.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'hanging', icon: '🎁', group: 'How the game works', title: 'Spot the free piece',
+    blurb: 'Look for pieces nobody is guarding.',
+    steps: [
+      { fen: '4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1', solutions: ['d2d5'], marks: ['d5'], text: 'A piece is hanging when it can be captured and the opponent cannot take back. The black queen on d5 has no defenders. Take it with your rook.', wrong: 'Look at the black queen. Nothing protects it.' },
+      { fen: 'r3k3/8/8/8/8/2n5/8/B3K3 w - - 0 1', solutions: ['a1c3'], marks: ['c3', 'a1'], text: 'Careful. Your bishop is attacked by the rook, but it can also capture the loose knight on c3 and escape at the same time. Look for the move that does both.', wrong: 'Your bishop is under attack. Can it capture something for free as it leaves?' },
+      { fen: '4k3/8/3b4/8/2N5/8/8/4K3 w - - 0 1', solutions: ['c4d6'], marks: ['d6'], text: 'One more. Which black piece is hanging, and gives check when you take it?', hint: 'Knights capture in an L shape. The bishop is on d6.', wrong: 'Find the unprotected black piece and capture it with the knight.' },
+      { info: true, text: 'Before every move ask two questions. What can I capture for free? And what of mine is loose? Most beginner games are decided by these two questions.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'protected', icon: '🛡', group: 'How the game works', title: 'Defended pieces',
+    blurb: 'Do not grab a piece that is protected.',
+    steps: [
+      { fen: '4k3/8/4p3/3p4/6b1/8/8/3QK3 w - - 0 1', solutions: ['d1g4'], marks: ['d5', 'g4'], text: 'Your queen can take the pawn on d5 or the bishop on g4. The pawn on d5 is protected by the pawn on e6, so taking it loses your queen for a pawn. The bishop on g4 has no protector. Take the loose bishop.', wrong: 'Count the defenders. The pawn on d5 is guarded by e6. Choose the target nobody guards.' },
+      { info: true, text: 'The rule: a capture is safe if the target is undefended, or if what you win is worth more than what you could lose. Always count attackers and defenders on the square.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'exchange', icon: '🔁', group: 'How the game works', title: 'Trading pieces',
+    blurb: 'Giving a knight for a rook is a good deal.',
+    steps: [
+      { fen: '4k3/2p5/3r4/8/4N3/8/8/R3K3 w - - 0 1', solutions: ['e4d6'], marks: ['d6'], text: 'Pieces have values: pawn 1, knight 3, bishop 3, rook 5, queen 9. The rook on d6 is protected by the c7 pawn, but trading your knight worth 3 for a rook worth 5 wins you 2 points. Capture the rook.', wrong: 'Take the rook with the knight. Even if it is recaptured, you gain material.' },
+      { info: true, text: 'Winning the exchange means winning a rook for a minor piece. Always add up what you win and what you lose over the whole sequence of captures.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'luft', icon: '🪟', group: 'How the game works', title: 'Give your king air',
+    blurb: 'Stop back-rank checkmates with one pawn move.',
+    steps: [
+      { fen: '3r2k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1', accept: (p, m) => pieceOf(p, m) === PAWN, marks: ['f2', 'g2', 'h2'], text: 'Black threatens rook to d1 checkmate. Your king is trapped behind its own pawns. Make a hole for the king, called luft, by moving one pawn.', hint: 'Any one of the three pawns in front of the king will do.', wrong: 'Black threatens a back-rank mate. Push one of your pawns to give the king an escape square.' },
+      { info: true, text: 'Luft is German for air. Making it early is one of the cheapest ways to avoid a nasty surprise.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'ladder', icon: '🪜', group: 'How the game works', title: 'The ladder mate',
+    blurb: 'Two rooks drive the king to the edge.',
+    steps: [
+      { fen: '7k/8/8/8/8/8/R7/1R4K1 w - - 0 1', accept: (p, m) => pieceOf(p, m) === ROOK && (C.mTo(m) >> 4) === 6, marks: ['a7', 'b7'], text: 'Two rooks can checkmate alone. One rook cuts off a whole rank, then the other gives check. Move a rook to the seventh rank to fence the king in on the eighth.', reply: 'h8g8', wrong: 'Put a rook on the seventh rank, the row just in front of the king.' },
+      { mate: true, text: 'The king is stuck on the back rank. Now give the final check with the other rook.', hint: 'Check along the eighth rank with the rook that is still on the first rank.', wrong: 'The king still has a way out. Check from the other rook on the eighth rank.' },
+      { info: true, text: 'The rooks climb like a ladder: one cuts off a rank, the other checks, then they swap. It takes only a few moves.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'openfile', icon: '🛣', group: 'How the game works', title: 'Rooks love open files',
+    blurb: 'Put your rook where the pawns have gone.',
+    steps: [
+      { fen: 'r3k3/ppp2ppp/8/8/8/8/PPP2PPP/R3K3 w - - 0 1', solutions: ['a1d1'], marks: ['d1'], text: 'An open file has no pawns on it. Rooks are strongest on open files because nothing blocks them. The d-file is open, so place your rook on it.', wrong: 'Move the rook to the open d-file.' },
+      { info: true, text: 'Rooks on open files eye the opponent back rank. Look for files without pawns and put a rook there.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'outpost', icon: '🏔', group: 'How the game works', title: 'Knight outposts',
+    blurb: 'A knight on a square pawns cannot attack is a monster.',
+    steps: [
+      { fen: '4k3/1p3ppp/5n2/4p3/8/2N5/PP3PPP/4K3 w - - 0 1', solutions: ['c3d5'], marks: ['d5'], text: 'An outpost is a square deep in enemy territory that no enemy pawn can attack. Black has no pawn on c6 or e6, so d5 is perfect. Plant your knight there.', wrong: 'Aim the knight at d5, the square that black pawns cannot chase away.' },
+      { info: true, text: 'A knight on a protected outpost often outweighs a rook. Check whether the enemy pawns can ever challenge the square.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'discovered', icon: '🎭', group: 'Tactics', title: 'Discovered attack',
+    blurb: 'Move one piece to unmask another.',
+    steps: [
+      { fen: '4k3/8/8/6q1/4N3/8/8/4R2K w - - 0 1', solutions: ['e4g5'], marks: ['e4', 'g5'], text: 'Your knight is in front of your rook, hiding a check on the black king. If the knight moves, the rook gives check. Better still, let the knight capture something with that move. Take the queen.', wrong: 'Move the knight so that it captures a valuable piece. The rook will give check on its own.' },
+      { info: true, text: 'A discovered attack: the piece that moves does one thing, the piece revealed does another. The opponent can only answer one of them. This is a very powerful pattern.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'doublecheck', icon: '✌️', group: 'Tactics', title: 'Double check',
+    blurb: 'Two checks at once: only the king can answer.',
+    steps: [
+      { fen: '3qkb2/p2p1p2/8/8/4N3/8/8/4R2K w - - 0 1', solutions: ['e4d6'], marks: ['d6'], text: 'The knight blocks the rook. If it moves with check, you give two checks at once. A double check cannot be blocked or captured, so the king must move. Find the knight move that checkmates.', hint: 'The knight must attack e8 from a new square.', wrong: 'The knight must give check itself as it uncovers the rook.' },
+      { info: true, text: 'Double check is the sharpest weapon in attack. Always look for it when a piece sits between your rook or bishop and the enemy king.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'smothered', icon: '😶', group: 'Tactics', title: 'Smothered mate',
+    blurb: 'A knight mates a king hemmed in by its own pieces.',
+    steps: [
+      { fen: '6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1', mate: true, marks: ['f7'], text: 'The black king is boxed in by its own rook and pawns. Only a knight can check without being captured from a distance. Find the checkmate.', hint: 'The knight can reach f7 from g5.', wrong: 'Give check with the knight so that the king has no escape.' },
+      { info: true, text: 'This is called a smothered mate. The king has no free squares and the knight jumps in for the final blow.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'arabian', icon: '🕌', group: 'Tactics', title: 'Arabian mate',
+    blurb: 'A rook and a knight trap the king in the corner.',
+    steps: [
+      { fen: '7k/R7/5N2/8/8/8/8/6K1 w - - 0 1', mate: true, marks: ['h7'], text: 'This pattern has a very old name. The knight on f6 covers g8 and h7. Bring your rook next to the king so that the knight protects it. Find the mate.', hint: 'Go to h7 with the rook.', wrong: 'The knight must protect the rook so the king cannot take it.' },
+      { info: true, text: 'In the Arabian mate the rook checks from next to the king while the knight protects the rook and guards the escape squares.' }
+    ]
+  });
+
+  LESSONS.push({
+    id: 'pawnfork', icon: '🔱', group: 'Tactics', title: 'Fork with a pawn',
+    blurb: 'A pawn push that hits two pieces at once.',
+    steps: [
+      { fen: '4k3/8/3n1n2/8/4P3/8/8/R3K3 w - - 0 1', solutions: ['e4e5'], marks: ['e5', 'd6', 'f6'], text: 'Pawns are the cheapest pieces, so a pawn attack is the hardest to ignore. Push your pawn to attack both knights at once.', wrong: 'Advance the pawn so that it attacks two pieces at the same time.' },
+      { info: true, text: 'A fork by a pawn wins material because the attacker costs the least. Look for squares where your pawn attacks two bigger pieces.' }
+    ]
+  });
+
+  LESSONS.push(lineLesson(S({
+    id: 'italian', icon: '🇮🇹', group: 'Openings', title: 'Italian Game', human: 'w',
+    blurb: 'Bishop to c4 and a fight for the centre.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+ Nc3 Nxe4 O-O Bxc3 d5',
+    intro: 'The Italian is one of the oldest openings. You develop quickly and aim at the weak f7 pawn.',
+    notes: {
+      1: 'Take space in the centre and open lines for the bishop and queen.', 3: 'Attack the e5 pawn and develop a knight.', 5: 'Place the bishop on the diagonal pointing at f7.',
+      7: 'Prepare a pawn centre with d4.', 9: 'Strike in the centre. If black takes, you recapture with a pawn and keep a big centre.', 11: 'Recapture with the pawn. Black checks with the bishop.',
+      13: 'Block the check by developing the knight. It also protects the d-pawn.', 15: 'Castle! Black took a pawn, but you are about to get a huge attack.', 17: 'The Moller Attack. The pawn attacks the knight on c6 and the diagonal of your bishop opens. Black has taken a pawn and a knight, but after Bxc3 bxc3 you get the piece back with a strong centre.'
+    },
+    outro: 'The Italian teaches speed: develop, castle and use the centre. Black has many choices, but you are never worse if you keep developing.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'ruy', icon: '🇪🇸', group: 'Openings', title: 'Ruy Lopez', human: 'w',
+    blurb: 'The Spanish game: slow pressure that lasts.',
+    moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4',
+    intro: 'The Ruy Lopez is the opening of choice of world champions. You pressure the knight that guards e5.',
+    notes: {
+      1: 'Claim the centre.', 3: 'Develop and attack e5.', 5: 'Pin pressure on the knight that defends e5.', 7: 'Keep the bishop alive: retreat to a4 rather than trade.',
+      9: 'Castle. If black takes e4, the rook comes to e1 with strong play.', 11: 'Protect e4 with the rook.', 13: 'Keep the bishop on the b3-g8 diagonal.',
+      15: 'Build the centre with c3 so the pawn can go to d4.', 17: 'Make luft and stop black from pinning the knight with Bg4.', 19: 'Retreat again, keeping the bishop safe and eyeing e4.', 21: 'Now strike in the centre with d4.'
+    },
+    outro: 'The Spanish is a slow strategic fight. White keeps small advantages for a long time.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'qgambit', icon: '👑', group: 'Openings', title: "Queen's Gambit", human: 'w',
+    blurb: 'Offer a pawn to win the centre.',
+    moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1 c6 Bd3 dxc4 Bxc4 Nd5 Bxe7 Qxe7 O-O',
+    intro: 'The Queen\'s Gambit is not really a gambit. If black takes the pawn, you win it back easily.',
+    notes: {
+      1: 'Take the centre with a queen-side pawn.', 3: 'Offer the c-pawn to deflect black\'s centre pawn.', 5: 'Develop the knight to attack d5.', 7: 'Pin the knight to the queen.',
+      9: 'Support the centre and open the bishop on f1.', 11: 'Develop the last knight and prepare to castle.', 13: 'Take control of the open c-file with the rook.',
+      15: 'Develop the bishop. If black takes on c4, you recapture.', 17: 'Take back the pawn with the bishop.', 19: 'Trade off black\'s best defender, the bishop on e7.', 21: 'Castle. Your king is safe and your pieces are active.'
+    },
+    outro: 'White keeps a healthy space advantage. If black takes the pawn you simply win it back with a better position.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'sicilian', icon: '🌋', group: 'Openings', title: 'Open Sicilian', human: 'w',
+    blurb: 'The sharpest answer to 1.e4, and how white attacks it.',
+    moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O',
+    intro: 'Black answers 1.e4 with c5 to fight for d4 and unbalance the game. White usually gets a lead in development.',
+    notes: {
+      1: 'Take the centre.', 3: 'Develop and prepare d4.', 5: 'Challenge black\'s wing pawn. If black takes, you recapture with a knight.', 7: 'Recapture with the knight. It is now strong on d4.',
+      9: 'Add a second defender to e4 and bring the knight out.', 11: 'Develop the bishop to a good square.', 13: 'Retreat the knight, since black kicked it.', 15: 'Build the English attack: the f-pawn supports e4 and prepares a king-side attack.',
+      17: 'Connect the queen and prepare to castle long.', 19: 'Castle queenside. Now white can attack on the kingside with pawns.'
+    },
+    outro: 'This is the English Attack. White castles long and throws the pawns at the black king. Both sides attack on opposite wings.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'french', icon: '🥖', group: 'Openings', title: 'French Defence', human: 'b',
+    blurb: 'A solid wall of pawns with a counter-punch on c5.',
+    moves: 'e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5',
+    intro: 'You are Black. The French builds a pawn chain and later attacks the base of white\'s chain.',
+    notes: { 2: 'Prepare to challenge the centre with d5.', 4: 'Strike at e4 right away.', 6: 'Develop and add pressure on e4.', 8: 'Break the pin by developing the bishop.', 10: 'The knight retreats. The pawn chain d5-e6 is your base.', 12: 'Recapture and keep your structure solid.', 14: 'Castle to safety.', 16: 'The key French move. Attack the base of white\'s pawn chain at d4.' },
+    outro: 'In the French you hit the base of white\'s chain with c5 and f6. Your light-squared bishop is the usual problem piece, so plan for it.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'caro', icon: '🧱', group: 'Openings', title: 'Caro-Kann Defence', human: 'b',
+    blurb: 'Solid and sensible: get the bishop out first.',
+    moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6',
+    intro: 'You are Black. The Caro-Kann prepares d5 with c6, so your bishop can still come out before you close the pawn chain.',
+    notes: { 2: 'Prepare d5 with solid support from the c-pawn.', 4: 'Strike the centre.', 6: 'Take the pawn. White will recapture.', 8: 'Bring out the bishop before playing e6, the big advantage over the French.', 10: 'Retreat to a safe diagonal.', 12: 'Make luft and stop the h-pawn from chasing your bishop.', 14: 'Develop the knight.', 16: 'Retreat the bishop to h7, where it stays safe.', 18: 'Trade bishops, and simplify.', 20: 'Now play e6 to complete a rock-solid structure.' },
+    outro: 'Your bishop is outside the pawn chain, and your position has no real weaknesses. That is the Caro-Kann idea.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'london', icon: '🏙', group: 'Openings', title: 'London System', human: 'w',
+    blurb: 'One setup you can use against nearly everything.',
+    moves: 'd4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3 b6 Ne5 Bb7',
+    intro: 'The London is easy to learn: pawns on d4, e3 and c3, bishop on f4, knights on f3 and d2.',
+    notes: { 1: 'Claim the centre.', 3: 'Put the bishop outside the pawn chain before e3 locks it in.', 5: 'Solid support for d4.', 7: 'Develop the knight.', 9: 'Complete the triangle: c3, d4 and e3.', 11: 'Develop the second knight. It protects the centre.', 13: 'Offer a bishop trade or retreat to a safe square.', 15: 'Develop the bishop to attack the king side.', 17: 'Land on the strong e5 square. It is supported by your d4 pawn.' },
+    outro: 'Now follow the plan: castle, play Qe2 or Qc2, and attack on the kingside. The same pieces work against almost every black reply.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'kid', icon: '👑', group: 'Openings', title: "King's Indian Defence", human: 'b',
+    blurb: 'Let white take the centre, then attack it.',
+    moves: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7 Be3 f5',
+    intro: 'You are Black. In the King\'s Indian you let white build a big centre and then attack it from the side with pieces and pawns.',
+    notes: { 2: 'Develop and control e4.', 4: 'Prepare to fianchetto the bishop.', 6: 'Develop the bishop on the long diagonal. It eyes the centre.', 8: 'Prepare e5 with this solid pawn move.', 10: 'Castle early. The king is safe and the rook is active.', 12: 'Strike back in the centre.', 14: 'Develop and pressure d4.', 16: 'White gained space, so reroute the knight.', 18: 'Head for the king side and prepare the pawn storm.', 20: 'The thematic f5 break begins your attack on the white king.' },
+    outro: 'This is the main plan: white attacks on the queenside, black attacks on the kingside with f5. Whoever is faster usually wins.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'scandi', icon: '🐲', group: 'Openings', title: 'Scandinavian Defence', human: 'b',
+    blurb: 'Hit e4 right away and bring the queen out.',
+    moves: 'e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2 e6 Qe2 Bb4',
+    intro: 'You are Black. The Scandinavian challenges e4 on move one. You recapture with the queen and retreat to a5.',
+    notes: { 2: 'Challenge the pawn straight away.', 4: 'Recapture with the queen.', 6: 'The queen retreats to a safe square and pins the knight.', 8: 'Develop and attack e4.', 10: 'Prepare a solid pawn structure.', 12: 'Develop the bishop before locking it in with e6.', 14: 'Now complete the central structure.', 16: 'Pin the knight and keep your pieces active.' },
+    outro: 'Because you spent time with the queen, develop quickly and avoid early queen moves. The structure is very solid.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'english', icon: '🏴', group: 'Openings', title: 'English Opening', human: 'w',
+    blurb: 'Control d5 from the side.',
+    moves: 'c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7 a3 O-O b4 Be6',
+    intro: 'The English starts on the flank. It often becomes a Sicilian with colours reversed.',
+    notes: { 1: 'Control d5 without committing the centre.', 3: 'Develop and add more pressure to d5.', 5: 'Develop and control e5.', 7: 'Prepare the bishop on the long diagonal.', 9: 'Capture the pawn that black pushed to d5.', 11: 'The bishop hits the centre and the queenside.', 13: 'Castle and connect the rooks.', 15: 'Prepare queenside expansion with b4.', 17: 'Gain space on the side where you are strongest.' },
+    outro: 'White has a small, lasting space advantage on the queenside. Patience is the key to the English.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'evans', icon: '🧨', group: 'Openings', title: 'Evans Gambit', human: 'w',
+    blurb: 'Sacrifice a pawn for a huge centre.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O d6 cxd4 Bb6 Nc3 Nf6',
+    intro: 'The Evans Gambit gives a pawn to gain time for a big pawn centre. It is a favourite of attacking players.',
+    notes: { 1: 'Take the centre.', 3: 'Develop and attack e5.', 5: 'Aim at f7.', 7: 'The gambit! Black may take the pawn.', 9: 'Attack the bishop and prepare d4.', 11: 'Build a mighty centre.', 13: 'Castle. White is ahead in development.', 15: 'Recapture and get the full centre.', 17: 'Develop with tempo and keep up the pressure.' },
+    outro: 'White has a strong centre and active pieces for the pawn. Black must defend carefully.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'petroff', icon: '🪞', group: 'Openings', title: 'Petroff Defence', human: 'b',
+    blurb: 'Copy white and counter-attack.',
+    moves: 'e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7 c4 Nb4 Be2 O-O Nc3 Bf5',
+    intro: 'You are Black. The Petroff mirrors white and counter-attacks, instead of just defending e5.',
+    notes: { 2: 'Claim the centre equally.', 4: 'The Petroff. Attack e4 instead of defending e5.', 6: 'Kick the knight first. Taking on e4 right away would lose to the queen trick Qe2.', 8: 'Take the pawn. It is safe now that the knight went back.', 10: 'Stand your ground in the centre.', 12: 'Develop the knight.', 14: 'Develop and prepare to castle.', 16: 'Hit the d3 bishop and threaten c2.', 18: 'Castle to safety.', 20: 'Develop the last minor piece. You are completely equal.' },
+    outro: 'The Petroff is a very solid, drawish defence. Many world champions use it when they need safety.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'slav', icon: '⛓', group: 'Openings', title: 'Slav Defence', human: 'b',
+    blurb: 'Hold d5 and keep the bishop free.',
+    moves: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O Qe2 Bg6',
+    intro: 'You are Black. The Slav supports d5 with c6 so that your bishop can develop outside the pawn chain.',
+    notes: { 2: 'Challenge the centre.', 4: 'The Slav move. It supports d5 and keeps the bishop free.', 6: 'Develop the knight.', 8: 'Capture the pawn now that you can hold it.', 10: 'Bring out the bishop before playing e6.', 12: 'Now the structure is safe.', 14: 'Pin the knight and develop.', 16: 'Castle.', 18: 'Retreat the bishop. It stays on a good diagonal.' },
+    outro: 'Develop the bishop first, then play e6. This is the key point of the Slav.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapscholar', icon: '🎓', group: 'Traps', title: "Scholar's mate", human: 'w',
+    blurb: 'The four-move checkmate and why it fails against good players.',
+    moves: 'e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#',
+    intro: 'Scholar\'s mate works only when black does not notice the threat on f7. Play it to see the pattern.',
+    notes: { 1: 'Open the diagonal for the queen and bishop.', 3: 'The queen attacks e5 and f7. f7 is only guarded by the king.', 5: 'The bishop also attacks f7. Now it is attacked twice and guarded once.', 7: 'The queen takes on f7. The king cannot capture because the bishop protects the queen.' },
+    outro: 'Black should have defended f7, for example with 3...g6 to kick the queen, or 3...Qe7. Against a strong player the early queen attack just loses time, so do not rely on it.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapfool', icon: '🤡', group: 'Traps', title: "Fool's mate", human: 'b',
+    blurb: 'The fastest checkmate in chess: two moves.',
+    moves: 'f3 e5 g4 Qh4#',
+    intro: 'You are Black. White starts with two terrible pawn moves. Take advantage of it.',
+    notes: { 2: 'Open the diagonal for your queen.', 4: 'White has opened the diagonal from h4 to e1. Checkmate!' },
+    outro: 'It shows why you should not weaken the squares around your king with pawn moves like f3 and g4.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'traplegal', icon: '🎩', group: 'Traps', title: "Légal's mate", human: 'w',
+    blurb: 'Sacrifice the queen and checkmate with minor pieces.',
+    moves: 'e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#',
+    intro: 'Black pins your knight with the bishop, but that is a mistake. You will sacrifice the queen and mate with three minor pieces.',
+    notes: { 1: 'Take the centre.', 3: 'Develop and attack e5.', 5: 'Aim the bishop at f7.', 7: 'Develop the knight and protect e4. It is the key piece in the trap.', 9: 'Take the pawn! The bishop pinned your knight to the queen, but that pin is a fake. Black wins the queen but loses the game.', 11: 'Check! The king must move.', 13: 'Checkmate with the knight. The bishop on c4 and knight on e5 close every escape square.' },
+    outro: 'Black took the queen and was mated with minor pieces. The trick works because the pinned knight is not really pinned: if black takes the queen, the king is mated.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapliver', icon: '🍖', group: 'Traps', title: 'Fried Liver Attack', human: 'w',
+    blurb: 'A knight sacrifice that drags the king into the open.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3 Nb4 O-O c6 d4',
+    intro: 'The Fried Liver is a trap for beginners. It only arises if black answers 5...Nxd5. You sacrifice a knight to drag the king into the open and hope black goes wrong. The engine says that with perfect defence Black is fine, so treat it as a practical weapon.',
+    notes: { 1: 'Open the position.', 3: 'Develop.', 5: 'Aim the bishop at f7.', 7: 'Attack f7 a second time. Black must respond to the threat.', 9: 'Take the pawn. It opens lines.', 11: 'The knight sacrifice. If black takes, the king is in the open.', 13: 'Check! The king is dragged to the centre.', 15: 'Add another attacker and threaten Nxd5.', 17: 'Castle and bring the rook into play.', 19: 'Take the centre. White has a big initiative for the piece.' },
+    outro: 'White has sacrificed a knight for a pawn, but the black king is stuck in the middle and under fire. Black must find accurate defensive moves, which beginners rarely do. Against best play Black is fine, which is why the better 5...Na5 exists. You will learn it in the Counters section.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapblackburne', icon: '🪤', group: 'Traps', title: 'Blackburne Shilling', human: 'b',
+    blurb: 'Bait white into winning a pawn, then mate with a knight.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#',
+    intro: 'You are Black. You play a dubious-looking move. If white is greedy, you win with a queen attack and a knight checkmate.',
+    notes: { 6: 'The bait. If white takes the e5 pawn, a surprise is coming.', 8: 'The queen attacks both the knight on e5 and the pawn on g2. White seems to be winning a second pawn.', 10: 'Take the pawn. The queen attacks the rook on h1 and white king is in danger.', 12: 'Check! The queen takes e4 with a check. The bishop is forced to block.', 14: 'Checkmate! The knight on f3 gives check and every escape square is blocked by white own pieces.' },
+    outro: 'If white takes on d4 instead (4.Nxd4) the trap fails. Know both sides of this position.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapbudapest', icon: '🏛', group: 'Traps', title: 'Budapest Gambit trap', human: 'b',
+    blurb: 'The Kieninger trap: a smothered mate at move eight.',
+    moves: 'd4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 a3 Ngxe5 axb4 Nd3#',
+    intro: 'You are Black. Against the Budapest Gambit white can easily go wrong. This is the most famous trap.',
+    notes: { 4: 'The Budapest! Black offers a pawn for active pieces.', 6: 'Attack the pawn on e5 with the knight.', 8: 'Develop and put more pressure on e5.', 10: 'Check! Black develops with tempo.', 12: 'Attack e5 a third time.', 14: 'Take the pawn with the other knight. Now white can win a piece with axb4, but it is a trap.', 15: 'White grabbed the bishop. That was the mistake.', 16: 'Checkmate on d3! The king is boxed in by its own queen, bishop and pawns.' },
+    outro: 'White king is smothered by its own pieces. This is known as the Kieninger Trap. White should have simply developed, for example with 8.e3, instead of grabbing the bishop. The Budapest is full of tricks like this.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapelephant', icon: '🐘', group: 'Traps', title: 'Elephant Trap', human: 'b',
+    blurb: 'Let white grab a pawn and win a piece.',
+    moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8',
+    intro: 'You are Black. White will think they win a pawn on d5. You will win a whole piece.',
+    notes: { 2: 'Challenge the centre.', 4: 'Solid. It protects d5.', 6: 'Develop.', 8: 'Develop the knight. It leaves the d8 queen undefended against the bishop on g5, but that is the trap.', 10: 'Recapture with the pawn.', 12: 'Take the knight. If white takes your queen, the trap springs.', 14: 'Check! You get the queen back.', 16: 'Take the queen.', 18: 'Recapture. You have won a piece for a pawn.' },
+    outro: 'The pin on the knight on d5 was an illusion. White grabs the pawn on d5, but loses a full piece.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapnoah', icon: '🚢', group: 'Traps', title: "Noah's Ark trap", human: 'b',
+    blurb: 'Trap the white bishop with pawns.',
+    moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 d4 b5 Bb3 Nxd4 Nxd4 exd4 Qxd4 c5 Qd5 Be6 Qc6+ Bd7 Qd5 c4',
+    intro: 'You are Black. A pawn sandwich traps the white bishop. This trap is named after the old wooden boat.',
+    notes: { 6: 'Kick the bishop back.', 8: 'Solid. It opens the c8 bishop.', 10: 'Gain space and threaten the bishop.', 12: 'Take the pawn, and white loses time.', 14: 'Recapture and attack the queen.', 16: 'White takes the pawn. It looks like a free pawn.', 18: 'Hit the queen again.', 20: 'Attack the queen and threaten to win a piece.', 22: 'Now the bishop has no squares. It is trapped.' },
+    outro: 'The bishop on b3 has no way out: a4 is covered by the pawn on b5, c4 is held by the pawn, and c2 and a2 are blocked by white own pawns. White will lose the bishop for a couple of pawns.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'trapenglund', icon: '🪤', group: 'Traps', title: 'Englund Gambit trap', human: 'b',
+    blurb: 'Win the rook if white takes the bait.',
+    moves: 'd4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Bc3 Bb4 Qd2 Bxc3 Nxc3 Qxa1+',
+    intro: 'You are Black. You sacrifice a pawn with ...e5. White can easily go wrong, and you win the rook.',
+    notes: { 2: 'The Englund Gambit. Black sacrifices a pawn for quick play.', 4: 'Develop and attack e5.', 6: 'Attack the knight and the bishop is blocked.', 8: 'Check and attack b2.', 10: 'Take the pawn. The rook on a1 is also attacked.', 12: 'Pin and threaten to win a piece.', 14: 'Take the bishop.', 16: 'Take the rook with check!' },
+    outro: 'White is lost after 6.Bc3 Bb4 since the queen on b2 is attacking a rook and a bishop at the same time.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'defscholar', icon: '🛡', group: 'Counters', title: "Defend against Scholar's mate", human: 'b',
+    blurb: 'Stop the four-move attack and punish it.',
+    moves: 'e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6 Qb3 Qe7',
+    intro: 'You are Black. White goes for the quick queen attack. Keep calm, defend f7 and develop with tempo.',
+    notes: { 2: 'Take the centre.', 4: 'Develop the knight. It protects e5.', 6: 'Kick the queen with g6. The queen must move, and you gain time.', 8: 'The knight also blocks the f-file, so f7 is safe.', 10: 'Protect f7 and develop.' },
+    outro: 'You are fine and white has wasted time with the queen. Develop pieces and get ahead in development.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'defliver', icon: '🛡', group: 'Counters', title: 'Counter the Fried Liver', human: 'b',
+    blurb: 'Instead of ...Nxd5, play ...Na5.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5 c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6',
+    intro: 'You are Black. The Fried Liver only works after ...Nxd5. This is the safer, more ambitious reply.',
+    notes: { 2: 'Take the centre.', 4: 'Develop.', 6: 'The Two Knights Defence. Black counter-attacks.', 8: 'Strike in the centre. White is threatening Nxf7.', 10: 'The key move. Do not take on d5. Play ...Na5 to attack the bishop.', 12: 'Hit the bishop, and open the c-file.', 14: 'Recapture and open lines.', 16: 'Black has sacrificed a pawn for lots of activity.', 18: 'Kick the knight. It has to go back.', 20: 'Attack the knight again.' },
+    outro: 'Black has a sound pawn sacrifice for active pieces. The big thing: do not take with the knight on d5, since that walks into the Fried Liver.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'defelephant', icon: '🛡', group: 'Counters', title: 'Avoid the Elephant Trap', human: 'w',
+    blurb: 'How White refuses the poisoned pawn.',
+    moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 e3 Be7 Nf3 O-O Rc1 c6 Bd3 dxc4 Bxc4 Nd5',
+    intro: 'You are White. You know about the Elephant Trap, so you do not grab the pawn on d5. You develop calmly.',
+    notes: { 1: 'Take the centre.', 3: 'Offer the pawn.', 5: 'Develop and add pressure on d5.', 7: 'Pin the knight.', 9: 'Do not grab on d5. The solid move protects d4.', 11: 'Develop and prepare to castle.', 13: 'Put the rook on the c-file.', 15: 'Develop and prepare to recapture on c4.', 17: 'Recapture the pawn. You are fine.' },
+    outro: 'You avoided the trap by developing instead of grabbing a pawn. If black plays ...Nxd5 later, you can play Bxe7 first and not fall for it.'
+  })));
+
+  LESSONS.push(lineLesson(S({
+    id: 'defblackburne', icon: '🛡', group: 'Counters', title: 'Dodge the Blackburne Shilling', human: 'w',
+    blurb: 'Refuse the bait on e5.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4 O-O Bc5 d3 Nf6',
+    intro: 'You are White. Black plays ...Nd4 hoping you take on e5. You simply trade knights instead.',
+    notes: { 1: 'Take the centre.', 3: 'Develop.', 5: 'Aim at f7.', 7: 'Trade the knight instead of taking e5. The trap fails.', 9: 'Castle and avoid tricks.', 11: 'Solid and safe. Develop and keep control.' },
+    outro: 'The trap only works if you play 4.Nxe5. Trade on d4 and you are comfortably better.'
+  })));
+
+  const ORDER = ['The basics', 'How the game works', 'Check & checkmate', 'Special rules', 'Strategy', 'Tactics', 'Openings', 'Traps', 'Counters'];
+  window.ZW_LESSONS_MORE = LESSONS;
+  window.ZW_LESSON_ORDER = ORDER;
+  void NAMES; void KNIGHT; void BISHOP; void QUEEN; void KING; void ROOK;
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess;
   const { $ } = ZW;
 
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -2899,6 +3414,10 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     },
   ];
 
+  (window.ZW_LESSONS_MORE || []).forEach(l => LESSONS.push(l));
+  const ORDER = window.ZW_LESSON_ORDER || [];
+  const rank = (l) => { const i = ORDER.indexOf(l.group); return i < 0 ? 99 : i; };
+  LESSONS.map((l, i) => [l, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).forEach((e, i) => { LESSONS[i] = e[0]; });
   window.ZW_LESSONS = LESSONS;
 
   const pane = () => $('pane-learn');
