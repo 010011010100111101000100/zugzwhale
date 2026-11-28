@@ -193,6 +193,13 @@ kbd { background: var(--bg2); border: 1px solid var(--line); border-radius: 5px;
 .coachctl { display: flex; flex-direction: column; gap: 4px; flex: none; }
 .coachctl button { padding: 2px 8px; }
 .rvbetter { border-left: 3px solid var(--accent); padding-left: 10px; margin: 8px 0; }
+
+.hbtns { position: relative; display: flex; gap: 8px; align-items: center; }
+.audiopop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(320px, 90vw); padding: 12px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.audiopanel { display: flex; flex-direction: column; gap: 10px; }
+.arow { display: flex; align-items: center; gap: 10px; }
+.arow input[type=range] { flex: 1; min-width: 0; }
+.arow select { flex: 1; }
 </style>
 </head>
 <body>
@@ -209,7 +216,11 @@ kbd { background: var(--bg2); border: 1px solid var(--line); border-radius: 5px;
       <p class="tag">a chess bot coded from scratch</p>
     </div>
   </div>
-  <button id="btnHelp" class="ghost" aria-haspopup="dialog">Rules &amp; tips</button>
+  <div class="hbtns">
+    <button id="btnAudio" class="ghost" aria-haspopup="true" aria-expanded="false" title="Sound effects and music">🎵 Audio</button>
+    <button id="btnHelp" class="ghost" aria-haspopup="dialog">Rules &amp; tips</button>
+    <div id="audioPop" class="audiopop" hidden></div>
+  </div>
 </header>
 
 <nav class="tabs" role="tablist" aria-label="Sections">
@@ -275,12 +286,12 @@ kbd { background: var(--bg2); border: 1px solid var(--line); border-radius: 5px;
       <button id="btnFlip">⇅ Flip</button>
       <button id="btnHint">💡 Hint</button>
       <button id="btnResign" class="danger">Resign</button>
-      <button id="btnReview" title="Analyse this game move by move">🔍 Review</button>
+      <button id="btnReview" title="Analyse your moves in this game">🔍 Review</button>
+      <button id="btnImport" class="ghost" title="Paste a PGN from another game and review your moves">📥 Import PGN</button>
     </div>
     <div class="row wrap controls">
       <button id="btnCopyFen" class="ghost">Copy FEN</button>
       <button id="btnCopyPgn" class="ghost">Copy PGN</button>
-      <label class="switch"><input type="checkbox" id="optSound" checked><span>Sound</span></label>
     </div>
     </section>
   <section class="pane" data-panel="learn" id="pane-learn" hidden></section>
@@ -1716,6 +1727,273 @@ window.ZW_ENDGAMES = [
 ];
 </script>
 <script>
+(function () {
+  'use strict';
+  const KEY = 'zw.audio';
+  const DEFAULTS = { sfx: true, sfxVol: 0.8, music: true, musVol: 0.35, track: 'calm' };
+  let S = Object.assign({}, DEFAULTS);
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
+
+  let ac = null, master, sfxBus, musBus, duckBus, noiseBuf = null, duckLevel = 1;
+  const played = [];
+  const listeners = new Set();
+
+  function ctx() {
+    if (ac) return ac;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = 0.9;
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 4;
+      master.connect(comp); comp.connect(ac.destination);
+      sfxBus = ac.createGain(); sfxBus.gain.value = S.sfxVol; sfxBus.connect(master);
+      duckBus = ac.createGain(); duckBus.gain.value = duckLevel; duckBus.connect(master);
+      musBus = ac.createGain(); musBus.gain.value = 0; musBus.connect(duckBus);
+      const len = Math.floor(ac.sampleRate * 0.5);
+      noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { ac = null; }
+    return ac;
+  }
+  function resume() { const c = ctx(); if (c && c.state === 'suspended') { try { c.resume(); } catch (e) { } } return c; }
+
+  const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+  function tone(freq, dur, o) {
+    const c = ctx(); if (!c) return;
+    o = o || {};
+    const t0 = c.currentTime + (o.when || 0);
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.slideTo), t0 + dur);
+    const vol = o.vol === undefined ? 0.2 : o.vol, a = o.attack === undefined ? 0.004 : o.attack;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(dur, a + 0.01));
+    let node = osc;
+    if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; osc.connect(f); node = f; }
+    node.connect(g); g.connect(o.bus || sfxBus);
+    osc.start(t0); osc.stop(t0 + dur + 0.05);
+  }
+
+  function noise(dur, o) {
+    const c = ctx(); if (!c || !noiseBuf) return;
+    o = o || {};
+    const t0 = c.currentTime + (o.when || 0);
+    const src = c.createBufferSource(); src.buffer = noiseBuf;
+    const f = c.createBiquadFilter(); f.type = o.kind || 'bandpass'; f.frequency.value = o.freq || 1000; f.Q.value = o.q || 1;
+    const g = c.createGain();
+    g.gain.setValueAtTime(o.vol === undefined ? 0.3 : o.vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(o.bus || sfxBus);
+    src.start(t0, Math.random() * 0.2); src.stop(t0 + dur + 0.02);
+  }
+
+  const knock = (w, pitch, vol) => {
+    noise(0.05, { freq: 1400 * pitch, q: 1.2, vol: 0.55 * vol, when: w });
+    tone(150 * pitch, 0.09, { type: 'sine', vol: 0.45 * vol, when: w, slideTo: 90 * pitch });
+    tone(420 * pitch, 0.04, { type: 'triangle', vol: 0.12 * vol, when: w });
+  };
+  const bell = (f, w, vol, dur) => {
+    tone(f, dur || 0.6, { type: 'sine', vol: vol || 0.18, when: w, attack: 0.003 });
+    tone(f * 2.76, (dur || 0.6) * 0.5, { type: 'sine', vol: (vol || 0.18) * 0.25, when: w });
+  };
+  const arp = (notes, step, o) => notes.forEach((n, i) => tone(mtof(n), (o && o.dur) || 0.35, { type: (o && o.type) || 'triangle', vol: (o && o.vol) || 0.16, when: i * step, lp: 3500 }));
+
+  const SFX = {
+    move() { knock(0, 1, 0.9); },
+    opp() { knock(0, 0.92, 0.8); },
+    capture() { knock(0, 0.85, 1.2); knock(0.045, 1.2, 0.7); noise(0.12, { freq: 700, q: 0.6, vol: 0.18 }); },
+    castle() { knock(0, 1, 0.9); knock(0.11, 0.85, 0.9); },
+    check() { knock(0, 1, 0.8); bell(988, 0.05, 0.16, 0.5); bell(1319, 0.12, 0.12, 0.5); },
+    promote() { arp([72, 76, 79, 84], 0.07, { type: 'triangle', vol: 0.15 }); },
+    mate() { knock(0, 0.8, 1.2); arp([60, 64, 67, 72, 76, 79, 84], 0.09, { type: 'triangle', vol: 0.17, dur: 0.7 }); },
+    win() { arp([60, 64, 67, 72, 76, 79, 84], 0.1, { type: 'triangle', vol: 0.17, dur: 0.8 }); bell(1568, 0.75, 0.12, 1.2); },
+    lose() { arp([64, 62, 59, 55, 52], 0.18, { type: 'sine', vol: 0.18, dur: 0.7 }); },
+    draw() { arp([67, 64, 67], 0.2, { type: 'sine', vol: 0.16, dur: 0.6 }); },
+    start() { arp([60, 67, 72], 0.08, { type: 'triangle', vol: 0.13, dur: 0.35 }); },
+    illegal() { tone(110, 0.2, { type: 'sawtooth', vol: 0.12, lp: 500, slideTo: 80 }); tone(104, 0.2, { type: 'square', vol: 0.05, lp: 400 }); },
+    correct() { bell(880, 0, 0.17, 0.45); bell(1175, 0.1, 0.17, 0.6); },
+    wrong() { tone(196, 0.22, { type: 'triangle', vol: 0.2, slideTo: 130, lp: 900 }); },
+    hint() { bell(1047, 0, 0.12, 0.7); bell(1319, 0.12, 0.1, 0.7); },
+    solved() { arp([72, 76, 79, 84, 88], 0.06, { type: 'triangle', vol: 0.14, dur: 0.5 }); bell(2093, 0.3, 0.08, 1); },
+    complete() { arp([67, 72, 76, 79, 84], 0.1, { type: 'triangle', vol: 0.16, dur: 0.7 }); bell(1568, 0.5, 0.14, 1.2); },
+    click() { tone(1600, 0.025, { type: 'sine', vol: 0.05 }); },
+    tab() { tone(520, 0.05, { type: 'triangle', vol: 0.08, lp: 2000 }); tone(780, 0.06, { type: 'triangle', vol: 0.06, when: 0.04, lp: 2000 }); },
+    select() { tone(700, 0.03, { type: 'triangle', vol: 0.07, lp: 2500 }); },
+    notify() { bell(1175, 0, 0.12, 0.5); },
+    blunder() { tone(180, 0.4, { type: 'sawtooth', vol: 0.12, slideTo: 90, lp: 700 }); },
+    brilliant() { arp([79, 84, 88], 0.07, { type: 'triangle', vol: 0.13, dur: 0.5 }); }
+  };
+
+  function play(name) {
+    played.push(name);
+    if (played.length > 200) played.shift();
+    if (!S.sfx || !SFX[name]) return;
+    if (!resume()) return;
+    try { SFX[name](); } catch (e) { }
+  }
+  function beep(freq, dur, type, vol) {
+    if (!S.sfx || !resume()) return;
+    played.push('beep');
+    try { tone(freq, dur, { type: type || 'sine', vol: (vol || 0.06) * 2 }); } catch (e) { }
+  }
+
+  const TRACKS = {
+    calm: {
+      name: 'Calm study', bpm: 72,
+      chords: [{ r: 48, i: [0, 4, 7, 11] }, { r: 45, i: [0, 3, 7, 10] }, { r: 41, i: [0, 4, 7, 11] }, { r: 43, i: [0, 4, 7, 10] }],
+      pad: 'sine', pluck: 'triangle', hat: true, kick: false
+    },
+    focus: {
+      name: 'Deep focus', bpm: 56,
+      chords: [{ r: 50, i: [0, 3, 7, 10, 14] }, { r: 43, i: [0, 4, 7, 9] }, { r: 48, i: [0, 4, 7, 11] }, { r: 45, i: [0, 3, 7, 10] }],
+      pad: 'triangle', pluck: 'sine', hat: false, kick: false
+    },
+    epic: {
+      name: 'Grandmaster', bpm: 84,
+      chords: [{ r: 45, i: [0, 3, 7, 12] }, { r: 41, i: [0, 4, 7, 12] }, { r: 48, i: [0, 4, 7, 12] }, { r: 43, i: [0, 4, 7, 12] }],
+      pad: 'sawtooth', pluck: 'triangle', hat: false, kick: true
+    },
+    sea: {
+      name: 'Ocean drift', bpm: 60,
+      chords: [{ r: 53, i: [0, 4, 7, 11] }, { r: 52, i: [0, 3, 7, 10] }, { r: 50, i: [0, 3, 7, 10] }, { r: 48, i: [0, 4, 7, 11] }],
+      pad: 'sine', pluck: 'sine', hat: false, kick: false, waves: true
+    }
+  };
+
+  let timer = 0, step = 0, nextT = 0, playing = false, rnd = 1;
+  const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
+
+  function scheduleStep(tk, st, t) {
+    const c = ac;
+    const bar = Math.floor(st / 8) % tk.chords.length, ch = tk.chords[bar], k = st % 8;
+    const eighth = 60 / tk.bpm / 2;
+    const at = t - c.currentTime;
+    if (k === 0) {
+      ch.i.forEach((iv, idx) => {
+        const f = mtof(ch.r + 12 + iv);
+        const o = c.createOscillator(), g = c.createGain(), flt = c.createBiquadFilter();
+        o.type = tk.pad; o.frequency.value = f * (1 + (idx % 2 ? 0.002 : -0.002));
+        flt.type = 'lowpass'; flt.frequency.value = tk.pad === 'sawtooth' ? 900 : 1800;
+        const dur = eighth * 8;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.045, t + dur * 0.25);
+        g.gain.linearRampToValueAtTime(0.03, t + dur * 0.8);
+        g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.2);
+        o.connect(flt); flt.connect(g); g.connect(musBus);
+        o.start(t); o.stop(t + dur + 0.3);
+      });
+    }
+    if (k === 0 || k === 4) tone(mtof(ch.r - 12), eighth * 3, { type: 'sine', vol: 0.12, when: at, bus: musBus, attack: 0.01 });
+    if (tk.kick && (k === 0 || k === 4)) tone(110, 0.25, { type: 'sine', vol: 0.18, when: at, slideTo: 45, bus: musBus });
+    if (tk.hat && k % 2 === 1) noise(0.04, { freq: 7000, q: 1, vol: 0.03, when: at, kind: 'highpass', bus: musBus });
+    if (tk.waves && k === 0) noise(eighth * 6, { freq: 500, q: 0.4, vol: 0.05, when: at, kind: 'lowpass', bus: musBus });
+    const play = k % 2 === 0 ? rand() < 0.75 : rand() < 0.4;
+    if (play && !tk.waves) {
+      const iv = ch.i[Math.floor(rand() * ch.i.length)];
+      const oct = rand() < 0.35 ? 24 : 12;
+      tone(mtof(ch.r + oct + iv + 12), eighth * 2.2, { type: tk.pluck, vol: 0.07, when: at, bus: musBus, lp: 2600 });
+    }
+    if (tk.waves && k % 4 === 2 && rand() < 0.7) {
+      const iv = ch.i[Math.floor(rand() * ch.i.length)];
+      tone(mtof(ch.r + 24 + iv), eighth * 5, { type: 'sine', vol: 0.05, when: at, bus: musBus, attack: 0.15 });
+    }
+  }
+
+  function loop() {
+    if (!playing || !ac) return;
+    const tk = TRACKS[S.track] || TRACKS.calm;
+    const eighth = 60 / tk.bpm / 2;
+    while (nextT < ac.currentTime + 0.4) {
+      scheduleStep(tk, step, nextT);
+      nextT += eighth; step++;
+    }
+  }
+
+  function startMusic() {
+    if (playing) return;
+    const c = resume(); if (!c) return;
+    playing = true; step = 0; nextT = c.currentTime + 0.1; rnd = 12345;
+    musBus.gain.cancelScheduledValues(c.currentTime);
+    musBus.gain.setValueAtTime(musBus.gain.value, c.currentTime);
+    musBus.gain.linearRampToValueAtTime(S.musVol, c.currentTime + 1.2);
+    clearInterval(timer);
+    timer = setInterval(loop, 120);
+    loop();
+    emit();
+  }
+  function stopMusic() {
+    if (!playing) return;
+    playing = false; clearInterval(timer);
+    if (ac) {
+      musBus.gain.cancelScheduledValues(ac.currentTime);
+      musBus.gain.setValueAtTime(musBus.gain.value, ac.currentTime);
+      musBus.gain.linearRampToValueAtTime(0, ac.currentTime + 0.5);
+    }
+    emit();
+  }
+  function emit() { listeners.forEach(f => { try { f(); } catch (e) { } }); }
+
+  function setSetting(k, v) {
+    S[k] = v; save();
+    if (k === 'music' && v) { startMusic(); emit(); return; }
+    if (!ac) { emit(); return; }
+    if (k === 'sfxVol') sfxBus.gain.value = v;
+    if (k === 'musVol' && playing) musBus.gain.setTargetAtTime(v, ac.currentTime, 0.1);
+    if (k === 'music') { if (v) startMusic(); else stopMusic(); }
+    if (k === 'track' && playing) { stopMusic(); setTimeout(() => { if (S.music) startMusic(); }, 600); }
+    emit();
+  }
+
+  function duck(on) {
+    duckLevel = on ? 0.3 : 1;
+    if (ac && duckBus) duckBus.gain.setTargetAtTime(duckLevel, ac.currentTime, 0.15);
+  }
+
+  let armed = false;
+  function arm() {
+    if (armed) return;
+    const go = () => {
+      if (!resume()) return;
+      if (S.music) startMusic();
+      ['pointerdown', 'keydown', 'touchstart'].forEach(e => document.removeEventListener(e, go, true));
+    };
+    ['pointerdown', 'keydown', 'touchstart'].forEach(e => document.addEventListener(e, go, true));
+    armed = true;
+  }
+
+  function controls() {
+    const wrap = document.createElement('div'); wrap.className = 'audiopanel';
+    const mk = (html) => { const d = document.createElement('div'); d.className = 'arow'; d.innerHTML = html; wrap.appendChild(d); return d; };
+    const r1 = mk('<label class="switch"><input type="checkbox" data-k="sfx"><span>Sound effects</span></label><input type="range" min="0" max="1" step="0.05" data-k="sfxVol" aria-label="Sound effects volume"><button type="button" class="ghost" data-test="sfx">Test</button>');
+    const r2 = mk('<label class="switch"><input type="checkbox" data-k="music"><span>Music</span></label><input type="range" min="0" max="1" step="0.05" data-k="musVol" aria-label="Music volume">');
+    const r3 = mk('<label for="trackSel">Track</label><select id="trackSel" data-k="track" aria-label="Music track"></select>');
+    const sel = r3.querySelector('select');
+    Object.keys(TRACKS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = TRACKS[k].name; sel.appendChild(o); });
+    const sync = () => {
+      wrap.querySelectorAll('[data-k]').forEach(e => { const k = e.dataset.k; if (e.type === 'checkbox') e.checked = !!S[k]; else e.value = S[k]; });
+    };
+    wrap.querySelectorAll('[data-k]').forEach(e => {
+      const k = e.dataset.k;
+      const h = () => setSetting(k, e.type === 'checkbox' ? e.checked : (e.type === 'range' ? +e.value : e.value));
+      e.addEventListener(e.type === 'range' ? 'input' : 'change', h);
+    });
+    r1.querySelector('[data-test]').onclick = () => { play('capture'); setTimeout(() => play('check'), 220); setTimeout(() => play('correct'), 650); };
+    sync();
+    listeners.add(function f() { if (!document.body.contains(wrap) && wrap.__seen) { listeners.delete(f); return; } wrap.__seen = true; sync(); });
+    return wrap;
+  }
+
+  window.ZW_AUDIO = { play, beep, tone, noise, startMusic, stopMusic, duck, controls, arm, settings: S, setSetting, played, isMusicPlaying: () => playing, state: () => ac ? ac.state : 'none', tracks: TRACKS, onChange: (f) => listeners.add(f), unlock: resume };
+})();
+</script>
+<script>
 window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Drifts wherever the current takes it.","tier":"Beginner","elo":250,"profile":{"depth":1,"noise":500,"rand":0.75,"nodes":0,"time":8000,"book":false}},{"id":"b2","n":2,"name":"Krill","avatar":"🦐","blurb":"Tiny, hungry and easily confused.","tier":"Beginner","elo":435,"profile":{"depth":1,"noise":450,"rand":0.6,"nodes":0,"time":8000,"book":false}},{"id":"b3","n":3,"name":"Barnacle","avatar":"🐚","blurb":"Sticks to the first square it sees.","tier":"Beginner","elo":445,"profile":{"depth":1,"noise":400,"rand":0.5,"nodes":0,"time":8000,"book":false}},{"id":"b4","n":4,"name":"Sea Slug","avatar":"🐌","blurb":"Slow, harmless and unpredictable.","tier":"Beginner","elo":560,"profile":{"depth":1,"noise":350,"rand":0.4,"nodes":0,"time":8000,"book":false}},{"id":"b5","n":5,"name":"Limpet","avatar":"🐚","blurb":"Clings to its pieces and rarely plans.","tier":"Beginner","elo":815,"profile":{"depth":1,"noise":300,"rand":0.3,"nodes":0,"time":8000,"book":false}},{"id":"b6","n":6,"name":"Clam","avatar":"🦪","blurb":"Opens up only to hang a queen.","tier":"Beginner","elo":905,"profile":{"depth":1,"noise":250,"rand":0.22,"nodes":0,"time":8000,"book":false}},{"id":"b7","n":7,"name":"Starfish","avatar":"⭐","blurb":"Five arms, zero plans.","tier":"Beginner","elo":1000,"profile":{"depth":1,"noise":200,"rand":0.15,"nodes":0,"time":8000,"book":false}},{"id":"b8","n":8,"name":"Sea Urchin","avatar":"🦔","blurb":"Prickly, but easy to capture.","tier":"Beginner","elo":1110,"profile":{"depth":1,"noise":160,"rand":0.1,"nodes":0,"time":8000,"book":false}},{"id":"b9","n":9,"name":"Hermit Crab","avatar":"🦀","blurb":"Hides behind pawns and hopes for the best.","tier":"Beginner","elo":1130,"profile":{"depth":1,"noise":120,"rand":0.05,"nodes":0,"time":8000,"book":false}},{"id":"b10","n":10,"name":"Shrimp","avatar":"🍤","blurb":"Sees one move ahead, sometimes.","tier":"Casual","elo":1150,"profile":{"depth":2,"noise":250,"rand":0.15,"nodes":0,"time":8000,"book":false}},{"id":"b11","n":11,"name":"Minnow","avatar":"🐟","blurb":"Swims around and blunders happily. Great for learning.","tier":"Casual","elo":1170,"profile":{"depth":2,"noise":200,"rand":0.1,"nodes":0,"time":8000,"book":false}},{"id":"b12","n":12,"name":"Sprat","avatar":"🐟","blurb":"Spots simple captures but misses threats.","tier":"Casual","elo":1250,"profile":{"depth":2,"noise":160,"rand":0.07,"nodes":0,"time":8000,"book":false}},{"id":"b13","n":13,"name":"Anchovy","avatar":"🐟","blurb":"Small fish with a few ideas.","tier":"Casual","elo":1300,"profile":{"depth":2,"noise":130,"rand":0.04,"nodes":0,"time":8000,"book":false}},{"id":"b14","n":14,"name":"Crab","avatar":"🦀","blurb":"Moves sideways and snaps at loose pieces.","tier":"Casual","elo":1510,"profile":{"depth":2,"noise":100,"rand":0.02,"nodes":0,"time":8000,"book":false}},{"id":"b15","n":15,"name":"Seahorse","avatar":"🐴","blurb":"Elegant knight moves, shaky tactics.","tier":"Casual","elo":1595,"profile":{"depth":2,"noise":80,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b16","n":16,"name":"Pufferfish","avatar":"🐡","blurb":"Inflates its attacks, then deflates.","tier":"Casual","elo":1615,"profile":{"depth":2,"noise":60,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b17","n":17,"name":"Clownfish","avatar":"🤡","blurb":"Cheerful and easy to outplay.","tier":"Casual","elo":1635,"profile":{"depth":3,"noise":130,"rand":0.05,"nodes":0,"time":8000,"book":false}},{"id":"b18","n":18,"name":"Angelfish","avatar":"😇","blurb":"Plays nicely and defends fairly well.","tier":"Casual","elo":1655,"profile":{"depth":3,"noise":100,"rand":0.03,"nodes":0,"time":8000,"book":false}},{"id":"b19","n":19,"name":"Sardine","avatar":"🐟","blurb":"Plays in a crowd and sees two moves ahead.","tier":"Casual","elo":1780,"profile":{"depth":3,"noise":80,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b20","n":20,"name":"Herring","avatar":"🐟","blurb":"A red herring: looks dangerous, rarely is.","tier":"Casual","elo":1970,"profile":{"depth":3,"noise":60,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b21","n":21,"name":"Mackerel","avatar":"🐟","blurb":"Decent at spotting one-move tricks.","tier":"Casual","elo":1985,"profile":{"depth":3,"noise":45,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b22","n":22,"name":"Cod","avatar":"🐟","blurb":"Solid, plain and a little predictable.","tier":"Casual","elo":2000,"profile":{"depth":3,"noise":30,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b23","n":23,"name":"Haddock","avatar":"🐟","blurb":"Keeps its pieces protected most of the time.","tier":"Club","elo":2015,"profile":{"depth":4,"noise":80,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b24","n":24,"name":"Trout","avatar":"🎣","blurb":"Fights back when you hook it.","tier":"Club","elo":2195,"profile":{"depth":4,"noise":60,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b25","n":25,"name":"Salmon","avatar":"🐟","blurb":"Swims upstream against your plans.","tier":"Club","elo":2300,"profile":{"depth":4,"noise":45,"rand":0,"nodes":0,"time":8000,"book":false}},{"id":"b26","n":26,"name":"Dolphin","avatar":"🐬","blurb":"Solid club-player tactics.","tier":"Club","elo":2365,"profile":{"depth":4,"noise":30,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b27","n":27,"name":"Bass","avatar":"🎸","blurb":"Plays a steady, thumping game.","tier":"Club","elo":2430,"profile":{"depth":4,"noise":20,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b28","n":28,"name":"Pike","avatar":"🐟","blurb":"Ambushes unprotected pieces.","tier":"Club","elo":2460,"profile":{"depth":4,"noise":10,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b29","n":29,"name":"Barracuda","avatar":"🐟","blurb":"Fast, aggressive, occasionally reckless.","tier":"Club","elo":2490,"profile":{"depth":5,"noise":40,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b30","n":30,"name":"Moray Eel","avatar":"🐍","blurb":"Lurks, then strikes at your weaknesses.","tier":"Club","elo":2535,"profile":{"depth":5,"noise":25,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b31","n":31,"name":"Octopus","avatar":"🐙","blurb":"Eight arms covering many squares.","tier":"Club","elo":2610,"profile":{"depth":5,"noise":12,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b32","n":32,"name":"Squid","avatar":"🦑","blurb":"Hides its threats in a cloud of ink.","tier":"Club","elo":2633,"profile":{"depth":5,"noise":0,"rand":0,"nodes":0,"time":8000,"book":true}},{"id":"b33","n":33,"name":"Cuttlefish","avatar":"🦑","blurb":"Changes plans quickly and calculates well.","tier":"Advanced","elo":2648,"profile":{"depth":64,"noise":0,"rand":0,"nodes":3000,"time":16000,"book":true}},{"id":"b34","n":34,"name":"Nautilus","avatar":"🐚","blurb":"Builds a spiral of careful pressure.","tier":"Advanced","elo":2663,"profile":{"depth":64,"noise":0,"rand":0,"nodes":5000,"time":16000,"book":true}},{"id":"b35","n":35,"name":"Manta Ray","avatar":"🛸","blurb":"Glides across the whole board.","tier":"Advanced","elo":2678,"profile":{"depth":64,"noise":0,"rand":0,"nodes":8000,"time":16000,"book":true}},{"id":"b36","n":36,"name":"Sea Turtle","avatar":"🐢","blurb":"Slow but very hard to crack.","tier":"Advanced","elo":2745,"profile":{"depth":64,"noise":0,"rand":0,"nodes":12000,"time":16000,"book":true}},{"id":"b37","n":37,"name":"Otter","avatar":"🦦","blurb":"Playful, but punishes careless play.","tier":"Advanced","elo":2815,"profile":{"depth":64,"noise":0,"rand":0,"nodes":18000,"time":16000,"book":true}},{"id":"b38","n":38,"name":"Seal","avatar":"🦭","blurb":"Sharp tactics for a friendly face.","tier":"Advanced","elo":2875,"profile":{"depth":64,"noise":0,"rand":0,"nodes":27000,"time":16000,"book":true}},{"id":"b39","n":39,"name":"Sea Lion","avatar":"🦁","blurb":"Loud, confident and accurate.","tier":"Advanced","elo":3055,"profile":{"depth":64,"noise":0,"rand":0,"nodes":40000,"time":16000,"book":true}},{"id":"b40","n":40,"name":"Walrus","avatar":"🦣","blurb":"Heavy positional pressure.","tier":"Advanced","elo":3080,"profile":{"depth":64,"noise":0,"rand":0,"nodes":60000,"time":16000,"book":true}},{"id":"b41","n":41,"name":"Penguin","avatar":"🐧","blurb":"Cool under pressure and tough in endgames.","tier":"Advanced","elo":3105,"profile":{"depth":64,"noise":0,"rand":0,"nodes":90000,"time":16000,"book":true}},{"id":"b42","n":42,"name":"Narwhal","avatar":"🦄","blurb":"One sharp horn: it loves combinations.","tier":"Advanced","elo":3130,"profile":{"depth":64,"noise":0,"rand":0,"nodes":130000,"time":16000,"book":true}},{"id":"b43","n":43,"name":"Swordfish","avatar":"🗡️","blurb":"Cuts straight to the point.","tier":"Expert","elo":3155,"profile":{"depth":64,"noise":0,"rand":0,"nodes":200000,"time":16000,"book":true}},{"id":"b44","n":44,"name":"Marlin","avatar":"🎏","blurb":"Relentless long-distance attacker.","tier":"Expert","elo":3205,"profile":{"depth":64,"noise":0,"rand":0,"nodes":300000,"time":16000,"book":true}},{"id":"b45","n":45,"name":"Hammerhead","avatar":"🔨","blurb":"Smashes through weak defences.","tier":"Expert","elo":3250,"profile":{"depth":64,"noise":0,"rand":0,"nodes":450000,"time":16000,"book":true}},{"id":"b46","n":46,"name":"Orca","avatar":"🐋","blurb":"Strong. Hunts in packs and punishes mistakes.","tier":"Expert","elo":3285,"profile":{"depth":64,"noise":0,"rand":0,"nodes":650000,"time":16000,"book":true}},{"id":"b47","n":47,"name":"Great White","avatar":"🦈","blurb":"Apex predator of the club scene.","tier":"Expert","elo":3320,"profile":{"depth":64,"noise":0,"rand":0,"nodes":900000,"time":16000,"book":true}},{"id":"b48","n":48,"name":"Humpback","avatar":"🐳","blurb":"Deep calculation, patient strategy.","tier":"Expert","elo":3355,"profile":{"depth":64,"noise":0,"rand":0,"nodes":1300000,"time":16000,"book":true}},{"id":"b49","n":49,"name":"Kraken","avatar":"🦑","blurb":"Drags weak players to the deep.","tier":"Expert","elo":3390,"profile":{"depth":64,"noise":0,"rand":0,"nodes":1800000,"time":16000,"book":true}},{"id":"b50","n":50,"name":"Zugzwhale","avatar":"🐋","blurb":"Full strength (about 5 s per move).","tier":"Expert","elo":3420,"profile":{"depth":64,"noise":0,"rand":0,"nodes":2500000,"time":16000,"book":true}},{"id":"b51","n":51,"name":"Moby","avatar":"⚪","blurb":"Obsessive, deep and merciless.","tier":"Expert","elo":3450,"profile":{"depth":64,"noise":0,"rand":0,"nodes":3500000,"time":16000,"book":true}},{"id":"b52","n":52,"name":"Leviathan","avatar":"🌊","blurb":"Maximum strength. Takes its time.","tier":"Expert","elo":3480,"profile":{"depth":64,"noise":0,"rand":0,"nodes":5000000,"time":16000,"book":true}}];
 </script>
 <script>
@@ -1762,22 +2040,12 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     set(k, v) { try { localStorage.setItem('zugzwhale.' + k, JSON.stringify(v)); } catch (e) { } }
   };
 
-  let audio = null;
-  function beep(freq, dur, type, vol) {
-    if (!$('optSound').checked) return;
-    try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.type = type || 'sine'; o.frequency.value = freq;
-      g.gain.value = vol || 0.06;
-      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
-      o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
-    } catch (e) { }
-  }
-  const sndMove = () => beep(300, 0.07, 'triangle', 0.08);
-  const sndCap = () => { beep(190, 0.11, 'square', 0.05); };
-  const sndCheck = () => { beep(520, 0.12, 'sawtooth', 0.04); };
-  const sndEnd = () => { beep(392, 0.18, 'triangle', 0.07); setTimeout(() => beep(262, 0.35, 'triangle', 0.07), 160); };
+  const A = window.ZW_AUDIO;
+  const beep = (f, d, t, v) => A.beep(f, d, t, v);
+  const sndMove = () => A.play('move');
+  const sndCap = () => A.play('capture');
+  const sndCheck = () => A.play('check');
+  const sndEnd = () => A.play('win');
 
   let worker = null, anaWorker = null, mainBot = null, lastPayload = null;
   const pending = new Map();
@@ -1941,6 +2209,11 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
+  function endSound(st) {
+    const name = st.reason === 'checkmate' ? (st.winner === S.human ? 'win' : 'lose') : 'draw';
+    setTimeout(() => A.play(name), 260);
+  }
+
   function updateStatus() {
     const st = S.pos.status();
     const humanName = S.human === WHITE ? 'White' : 'Black';
@@ -1951,7 +2224,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
         const humanWon = st.winner === S.human;
         setStatus(humanWon ? 'Checkmate — you win! 🎉' : 'Checkmate — Zugzwhale wins.', humanWon ? 'win' : 'loss');
       } else setStatus('Draw by ' + st.reason + '.', 'draw');
-      sndEnd();
+      endSound(st);
       return;
     }
     if (S.botBusy) setStatus('Zugzwhale is thinking…', 'info');
@@ -2014,7 +2287,12 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     S.lastMove = { from: mFrom(m), to: mTo(m) };
     S.selected = -1; S.targets = []; S.hintMove = 0;
     const gives = pos.inCheck();
-    if (gives) sndCheck(); else if (captured) sndCap(); else sndMove();
+    const fl = mFlags(m);
+    if (gives) A.play('check');
+    else if (mPromo(m)) A.play('promote');
+    else if (fl & (F_KCASTLE | F_QCASTLE)) A.play('castle');
+    else if (captured) A.play('capture');
+    else A.play(byHuman ? 'move' : 'opp');
     render();
     if (S.mode !== 'play') { if (S.hooks.afterMove) S.hooks.afterMove(m, !!byHuman, san); return; }
     updateStatus();
@@ -2034,7 +2312,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const cands = pos.legalMoves().filter(m => mFrom(m) === from && mTo(m) === to);
     if (!cands.length) {
       const why = explainIllegal(from, to);
-      if (why) { toast(why); shake(from); beep(120, 0.15, 'square', 0.05); }
+      if (why) { toast(why); shake(from); A.play('illegal'); }
       return false;
     }
     if (cands.length > 1 || mPromo(cands[0])) {
@@ -2122,6 +2400,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     buildBoard(); render(); updateStatus();
     $('evalText').textContent = '';
     askBot({ type: 'newgame' });
+    A.play('start');
     if (S.pos.turn !== S.human) requestBot();
     persist();
   }
@@ -2144,7 +2423,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     if (S.over || !S.history.length) return;
     if (!confirm('Resign this game?')) return;
     S.reqId++; S.botBusy = false; S.resigned = true; S.over = true;
-    render(); updateStatus(); sndEnd(); persist();
+    render(); updateStatus(); A.play('lose'); persist();
   }
 
   function pgn() {
@@ -2237,6 +2516,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const pos = S.pos;
     S.hintMove = 0;
     if (sq >= 0 && pos.board[sq] && (pos.board[sq] >> 3) === S.human && pos.turn === S.human && !S.over && !S.botBusy && !S.locked) {
+      if (S.selected !== sq) A.play('select');
       S.selected = sq; S.targets = pos.movesFrom(sq);
     } else { S.selected = -1; S.targets = []; }
     render();
@@ -2304,8 +2584,16 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     $('btnHelp').onclick = () => { $('help').hidden = false; };
     $('helpClose').onclick = () => { $('help').hidden = true; };
     $('help').addEventListener('click', (e) => { if (e.target === $('help')) $('help').hidden = true; });
-    $('optSound').checked = store.get('sound', true);
-    $('optSound').onchange = () => store.set('sound', $('optSound').checked);
+    const pop = $('audioPop');
+    pop.appendChild(A.controls());
+    $('btnAudio').onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; $('btnAudio').setAttribute('aria-expanded', String(!pop.hidden)); };
+    document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== $('btnAudio')) { pop.hidden = true; $('btnAudio').setAttribute('aria-expanded', 'false'); } });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('button');
+      if (!b || b.closest('#audioPop')) return;
+      A.play(b.classList.contains('tab') ? 'tab' : 'click');
+    }, true);
+    A.arm();
 
     document.addEventListener('keydown', (e) => {
       if (S.mode !== 'play' || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2401,7 +2689,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     flip(v) { S.flipped = v === undefined ? !S.flipped : !!v; buildBoard(); render(); },
     request,
     think(fen, moves, o) { return request(Object.assign({ type: 'think', startFen: fen, moves: moves || [] }, o)); },
-    snapshotGame, sounds: { move: sndMove, cap: sndCap, check: sndCheck, end: sndEnd },
+    snapshotGame, sounds: { move: sndMove, cap: sndCap, check: sndCheck, end: sndEnd }, audio: A,
     store, $
   };
 
@@ -2409,6 +2697,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   wire();
   document.querySelectorAll('.tab').forEach(b => { b.onclick = () => setMode(b.dataset.tab); });
   $('btnReview').onclick = () => { if (S.history.length < 2) { toast('Play a few moves first.'); return; } window.ZW.lastGame = snapshotGame(); setMode('review'); };
+  $('btnImport').onclick = () => { window.ZW_REVIEW.showImport(); };
   const restored = restore();
   buildBoard(); render(); updateStatus();
   if (restored) {
@@ -2444,7 +2733,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   const savePrefs = () => ZW.store.set('coach', prefs);
   let speaking = false;
   const listeners = new Set();
-  const setSpeaking = (v) => { speaking = v; document.querySelectorAll('.coachav').forEach(e => e.classList.toggle('speaking', v)); listeners.forEach(f => f(v)); };
+  const setSpeaking = (v) => { speaking = v; if (window.ZW_AUDIO) window.ZW_AUDIO.duck(v); document.querySelectorAll('.coachav').forEach(e => e.classList.toggle('speaking', v)); listeners.forEach(f => f(v)); };
 
   const FILE_SAY = { a: 'ay', b: 'bee', c: 'see', d: 'dee', e: 'ee', f: 'eff', g: 'gee', h: 'aitch' };
   const NUM_SAY = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
@@ -3489,7 +3778,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     next.disabled = !(st.info || cur.solved);
     next.onclick = () => {
       if (!last) { cur.si++; runStep(); return; }
-      markDone(L.id);
+      markDone(L.id); ZW.audio.play('complete');
       if (cur.li < LESSONS.length - 1) startLesson(cur.li + 1); else showList();
     };
     row.appendChild(next);
@@ -3506,7 +3795,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     else if (st.accept) ok = !!st.accept(pos, m, uci);
     else if (st.solutions) ok = st.solutions.includes(uci);
     if (!ok) {
-      ZW.shake(C.mFrom(m)); ZW.beep(140, 0.15, 'square', 0.05);
+      ZW.shake(C.mFrom(m)); ZW.audio.play('wrong');
       cur.wrongs = (cur.wrongs || 0) + 1;
       let msg = st.wrong || 'Not quite — have another look.';
       let warn = '';
@@ -3533,6 +3822,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     ZW.lock(true);
     const finish = () => {
       cur.solved = true;
+      ZW.audio.play('correct');
       const st2 = ZW.S.pos.status();
       const extra = st2.reason === 'checkmate' ? ' Checkmate!' : '';
       drawStep((st.ok || 'Correct!') + extra, 'good');
@@ -3607,7 +3897,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       if (z.theme.startsWith('mate') && remainingMate() === 1) { pos.makeMove(m); ok = pos.status().reason === 'checkmate'; pos.unmake(); }
       else ok = pos.toUCI(m) === z.line[2 * k];
       if (!ok) {
-        st.failed = true; ZW.shake(C.mFrom(m)); ZW.beep(140, 0.15, 'square', 0.05);
+        st.failed = true; ZW.shake(C.mFrom(m)); ZW.audio.play('wrong');
         let warn = '';
         try { warn = ZW.coach.quickCheck(pos, m); } catch (e) { warn = ''; }
         draw('Not the best move — try again.' + (warn ? ' ' + warn : ' Look for checks, captures and threats first.'), 'bad');
@@ -3655,7 +3945,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
         s.played++;
         if (!st.failed) { s.solved[z.id] = true; s.streak++; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
         save(s);
-        ZW.sounds.end();
+        ZW.audio.play(st.failed ? 'wrong' : 'solved');
       }
       const msg = solvedByUser
         ? (st.failed ? 'Solved — but you needed help or a retry, so no rating gain.' : `Correct! Rating ${delta >= 0 ? '+' : ''}${delta}.`)
@@ -4030,9 +4320,9 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 
   function grade(game, results) {
     const pos = new C.Position(game.startFen);
-    const n = game.moves.length, turns = [], sans = [], bestSan = [];
+    const n = game.moves.length, turns = [], sans = [], bestSan = [], nums = [];
     for (let i = 0; i <= n; i++) {
-      turns.push(pos.turn);
+      turns.push(pos.turn); nums.push(pos.fullmove);
       const r = results[i];
       if (i < n) {
         const m = pos.parseUCI(game.moves[i]);
@@ -4048,7 +4338,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       const best = clamp(before.score, 1500), played = clamp(-after.score, 1500);
       let loss = game.moves[i] === before.uci ? 0 : Math.max(0, best - played);
       const cls = classify(loss);
-      moves.push({ i, san: sans[i], uci: game.moves[i], by: turns[i], loss, cls, best: bestSan[i], bestUci: before.uci, before, after });
+      moves.push({ i, num: nums[i], san: sans[i], uci: game.moves[i], by: turns[i], loss, cls, best: bestSan[i], bestUci: before.uci, before, after });
     }
     const evals = results.map((r, i) => clamp(turns[i] === WHITE ? r.score : -r.score, 800));
     const side = (c) => {
@@ -4061,9 +4351,97 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     return { moves, evals, white: side(WHITE), black: side(C.BLACK) };
   }
 
+  const numLabel = (m) => m.num + (m.by === WHITE ? '.' : '…');
+  const mineOf = (data) => data.moves.filter(m => m.by === view.human);
+
+  function parsePgn(text) {
+    const all = String(text || '').replace(/\r/g, '').trim();
+    if (!all) throw new Error('Paste a PGN first.');
+    const game = all.split(/(?=^\[Event\s)/m).filter(x => x.trim())[0] || all;
+    const headers = {};
+    const hre = /^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm;
+    let mm;
+    while ((mm = hre.exec(game))) headers[mm[1]] = mm[2].replace(/\\"/g, '"');
+    let body = game.replace(/^\s*\[[^\]]*\]\s*$/gm, ' ');
+    body = body.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ').replace(/^%[^\n]*/gm, ' ');
+    for (let k = 0; k < 20 && /\([^()]*\)/.test(body); k++) body = body.replace(/\([^()]*\)/g, ' ');
+    body = body.replace(/\$\d+/g, ' ').replace(/0-0-0/g, 'O-O-O').replace(/0-0/g, 'O-O');
+    const toks = body.split(/\s+/).filter(Boolean);
+    const startFen = headers.FEN && (headers.SetUp === '1' || headers.SetUp === undefined) ? headers.FEN : C.START_FEN;
+    let pos;
+    try { pos = new C.Position(startFen); } catch (e) { throw new Error('The FEN in the PGN header is not valid.'); }
+    const moves = [];
+    let count = 0;
+    for (let t of toks) {
+      if (/^(1-0|0-1|1\/2-1\/2|½-½|\*)$/.test(t)) continue;
+      t = t.replace(/^\d+\.+/, '').replace(/[!?]+$/, '').replace(/e\.p\.$/i, '');
+      if (!t || /^\d+\.*$/.test(t)) continue;
+      count++;
+      const m = pos.parseSAN(t);
+      if (!m) throw new Error('Move ' + Math.ceil(count / 2) + ' ("' + t + '") is not legal in that position. Check that the PGN is copied completely.');
+      moves.push(pos.toUCI(m));
+      pos.makeMove(m);
+    }
+    if (moves.length < 2) throw new Error('I could not find at least two moves in that text. Paste the full PGN, including the moves.');
+    return { startFen, moves, headers };
+  }
+
+  let wantImport = false;
+
+  function importCard(open) {
+    const d = el('details', 'card pgncard');
+    if (open) d.open = true;
+    d.innerHTML = '<summary><b>📥 Review a game from a PGN</b></summary>';
+    const ta = el('textarea'); ta.id = 'pgnText'; ta.rows = 6; ta.spellcheck = false;
+    ta.placeholder = 'Paste a PGN here (from chess.com, lichess or anywhere). Example:\n[White "Me"]\n[Black "Friend"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ...';
+    ta.setAttribute('aria-label', 'PGN text');
+    const row = el('div', 'row wrap gap'); row.style.marginTop = '8px';
+    const side = el('select'); side.id = 'pgnSide'; side.setAttribute('aria-label', 'Which side did you play?');
+    side.innerHTML = '<option value="w">I played White</option><option value="b">I played Black</option>';
+    const file = el('input'); file.type = 'file'; file.accept = '.pgn,.txt,text/plain'; file.id = 'pgnFile'; file.setAttribute('aria-label', 'Load a PGN file'); file.style.maxWidth = '100%';
+    file.onchange = () => { const f = file.files && file.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { ta.value = String(r.result || ''); autoSide(); }; r.readAsText(f); };
+    const go = el('button', 'primary', '🔍 Review my moves'); go.id = 'pgnGo';
+    const msg = el('div', 'msg bad'); msg.hidden = true; msg.id = 'pgnErr';
+    const autoSide = () => {
+      try {
+        const nm = (ZW.store.get('pgnName', '') || '').toLowerCase();
+        if (!nm) return;
+        const h = parsePgn(ta.value).headers;
+        if ((h.Black || '').toLowerCase() === nm) side.value = 'b'; else if ((h.White || '').toLowerCase() === nm) side.value = 'w';
+      } catch (e) { }
+    };
+    ta.addEventListener('change', autoSide);
+    go.onclick = () => {
+      msg.hidden = true;
+      let g;
+      try { g = parsePgn(ta.value); } catch (e) { msg.textContent = e.message; msg.hidden = false; ZW.audio.play('illegal'); return; }
+      const human = side.value === 'b' ? C.BLACK : WHITE;
+      const nm = human === WHITE ? g.headers.White : g.headers.Black;
+      if (nm && nm !== '?') ZW.store.set('pgnName', nm);
+      ZW.lastGame = { startFen: g.startFen, moves: g.moves, human, flipped: human === C.BLACK, bot: 0, headers: g.headers, imported: true };
+      wantImport = false;
+      enter();
+    };
+    row.append(side, file, go);
+    d.append(ta, row, msg);
+    return d;
+  }
+
+  function nameBars() {
+    const h = view.headers || {};
+    const white = h.White && h.White !== '?' ? h.White : 'White', black = h.Black && h.Black !== '?' ? h.Black : 'Black';
+    const we = h.WhiteElo && h.WhiteElo !== '?' ? ' (' + h.WhiteElo + ')' : '', be = h.BlackElo && h.BlackElo !== '?' ? ' (' + h.BlackElo + ')' : '';
+    const ob = view.bot && ZW.botOf ? ZW.botOf(view.bot) : null;
+    const youW = view.human === WHITE;
+    const you = (youW ? white + we : black + be) + ' (you)';
+    const them = ob ? ob.name + ' (' + ob.elo + ')' : (youW ? black + be : white + we);
+    ZW.setNames({ top: them, bottom: you, avTop: ob ? ob.avatar : '', avBottom: '🙂' });
+  }
+
   function showEmpty(text) {
     const p = pane(); p.innerHTML = '';
     p.appendChild(el('div', 'msg', esc(text)));
+    p.appendChild(importCard(true));
     const b = el('button', 'primary', 'Go to Play'); b.onclick = () => ZW.setMode('play'); p.appendChild(b);
     ZW.setHooks({}); ZW.lock(true); ZW.load(C.START_FEN, {}); ZW.lock(true);
   }
@@ -4072,18 +4450,18 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     token++; sel = -1;
     let game = ZW.lastGame;
     if (!game) { const g = ZW.store.get('game', null); if (g && g.moves) game = { startFen: g.startFen || C.START_FEN, moves: g.moves, human: g.human, flipped: g.flipped, bot: g.bot }; }
-    if (!game || game.moves.length < 2) { showEmpty('Play a game first (at least two moves), then come back to review it.'); return; }
+    if (wantImport) { showEmpty('Paste a PGN below to review your moves from any game.'); return; }
+    if (!game || game.moves.length < 2) { showEmpty('Play a game first (at least two moves), or paste a PGN below to review a game you played elsewhere.'); return; }
     view = game;
     ZW.setHooks({}); ZW.lock(true);
     ZW.loadLine(game.startFen, game.moves, { human: game.human, flipped: game.human === C.BLACK });
     ZW.lock(true);
-    const ob = game.bot && ZW.botOf ? ZW.botOf(game.bot) : null;
-    ZW.setNames({ top: ob ? ob.name + ' (' + ob.elo + ')' : (game.human === WHITE ? 'Black' : 'White'), bottom: game.human === WHITE ? 'White (you)' : 'Black (you)', avTop: ob ? ob.avatar : '', avBottom: '🙂' });
+    nameBars();
     const key = game.startFen + '|' + game.moves.join(' ');
     if (cache.key === key && cache.data) { draw(cache.data); return; }
 
     const p = pane(); p.innerHTML = '';
-    p.appendChild(el('div', 'card', '<h3>🔍 Analysing your game…</h3><p class="muted small">Zugzwhale is searching every position. This takes a few seconds.</p><div class="progress"><i id="rvbar" style="width:0%"></i></div>'));
+    p.appendChild(el('div', 'card', '<h3>🔍 Analysing your moves…</h3><p class="muted small">Zugzwhale is searching every position. This takes a few seconds, longer for long games.</p><div class="progress"><i id="rvbar" style="width:0%"></i></div>'));
     const tok = token;
     try {
       const res = await ZW.request({ type: 'analyze', startFen: game.startFen, moves: game.moves, timeMs: 140 },
@@ -4106,16 +4484,21 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 
   function draw(data) {
     const p = pane(); p.innerHTML = '';
-    const me = view.human === WHITE ? data.white : data.black, opp = view.human === WHITE ? data.black : data.white;
+    const me = view.human === WHITE ? data.white : data.black;
     const sum = el('div', 'stats');
-    sum.innerHTML = `<div class="stat"><b>${me.acc}%</b><span>your accuracy</span></div><div class="stat"><b>${opp.acc}%</b><span>${view.bot && ZW.botOf ? esc(ZW.botOf(view.bot).name) : 'Opponent'}</span></div><div class="stat"><b>${me.counts.blunder + me.counts.mistake}</b><span>your errors</span></div>`;
+    sum.innerHTML = `<div class="stat"><b>${me.acc}%</b><span>your accuracy</span></div><div class="stat"><b>${me.counts.best + me.counts.good}</b><span>good moves</span></div><div class="stat"><b>${me.counts.blunder + me.counts.mistake}</b><span>your errors</span></div>`;
     p.appendChild(sum);
-    const g = el('div', 'card'); g.innerHTML = '<div class="muted small" style="margin-bottom:4px">Evaluation (up = better for White) — click to jump</div>' + spark(data);
+    p.appendChild(el('p', 'muted small', 'Only your own moves are reviewed. ' + (view.imported ? 'Playing as ' + (view.human === WHITE ? 'White' : 'Black') + '.' : '')));
+    const g = el('div', 'card'); g.innerHTML = '<div class="muted small" style="margin-bottom:4px">Evaluation (up = better for White) — click to jump to your nearest move</div>' + spark(data);
     p.appendChild(g);
     g.querySelector('svg').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       const i = Math.round(((e.clientX - r.left) / r.width) * (data.evals.length - 1)) - 1;
-      select(data, Math.max(0, Math.min(data.moves.length - 1, i)));
+      const mine = mineOf(data);
+      if (!mine.length) return;
+      let best = mine[0];
+      mine.forEach(m => { if (Math.abs(m.i - i) < Math.abs(best.i - i)) best = m; });
+      select(data, best.i);
     };
     const cnt = el('div', 'row wrap'); cnt.style.fontSize = '.82rem';
     CLASSES.forEach(c => cnt.appendChild(el('span', 'pill ' + c.css, `${c.sym} ${c.label}: ${me.counts[c.key]}`)));
@@ -4123,10 +4506,9 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 
     p.appendChild(tips(data));
     const list = el('div', 'rvlist card'); list.style.padding = '6px';
-    data.moves.forEach(m => {
-      const num = m.by === WHITE ? Math.floor(m.i / 2) + 1 + '.' : '';
+    mineOf(data).forEach(m => {
       const b = el('button', 'rv' + (m.i === sel ? ' cur' : ''));
-      b.innerHTML = `<span class="muted">${num}</span><b>${esc(m.san)}</b><span class="${m.cls.css}">${m.cls.sym} ${m.cls.label}</span><span class="muted small">${m.loss >= 50 ? '−' + (m.loss / 100).toFixed(1) : ''}</span>`;
+      b.innerHTML = `<span class="muted">${numLabel(m)}</span><b>${esc(m.san)}</b><span class="${m.cls.css}">${m.cls.sym} ${m.cls.label}</span><span class="muted small">${m.loss >= 50 ? '−' + (m.loss / 100).toFixed(1) : ''}</span>`;
       b.onclick = () => select(data, m.i);
       list.appendChild(b);
     });
@@ -4137,10 +4519,12 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     p.appendChild(detail);
 
     const row = el('div', 'row wrap gap');
-    const prev = el('button', '', '◀ Prev'); prev.onclick = () => select(data, Math.max(0, (sel < 0 ? data.moves.length : sel) - 1));
-    const next = el('button', '', 'Next ▶'); next.onclick = () => select(data, Math.min(data.moves.length - 1, sel + 1));
+    const idx = mineOf(data).map(m => m.i);
+    const prev = el('button', '', '◀ Prev'); prev.onclick = () => { const c = idx.filter(i => i < (sel < 0 ? Infinity : sel)); if (c.length) select(data, c[c.length - 1]); };
+    const next = el('button', '', 'Next ▶'); next.onclick = () => { const c = idx.filter(i => i > sel); if (c.length) select(data, c[0]); };
     const back = el('button', 'primary grow', '← Back to Play'); back.onclick = () => ZW.setMode('play');
     row.append(prev, next, back); p.appendChild(row);
+    p.appendChild(importCard(false));
     const cur = list.querySelector('.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
   }
 
@@ -4152,9 +4536,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 
   function fillDetail(box, data, i) {
     const m = data.moves[i];
-    const mine = m.by === view.human;
-    const num = m.by === WHITE ? Math.floor(i / 2) + 1 + '.' : Math.floor(i / 2) + 1 + '…';
-    box.innerHTML = `<b>${num} ${esc(m.san)}</b> — <span class="${m.cls.css}">${m.cls.sym} ${m.cls.label}</span>`;
+    box.innerHTML = `<b>${numLabel(m)} ${esc(m.san)}</b> — <span class="${m.cls.css}">${m.cls.sym} ${m.cls.label}</span>`;
     let ex = null;
     try {
       const pos = posBefore(i);
@@ -4162,7 +4544,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       ex = ZW.coach.explain(pos, mv, m.before, m.after, m.loss);
     } catch (e) { ex = null; }
     if (ex) {
-      const who = mine ? '' : 'Opponent: ';
+      const who = '';
       const wrap = el('div', 'coachbox');
       const av = el('div', 'coachav', '🎓');
       const body = el('div', 'coachtext');
@@ -4178,6 +4560,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       box.appendChild(wrap);
       if (ZW.coach.prefs.on) ZW.coach.say(ex.spoken);
     }
+    ZW.audio.play(m.loss >= 120 ? 'blunder' : m.loss >= 50 ? 'wrong' : m.cls.key === 'best' ? 'correct' : 'select');
     if (m.loss >= 50 && m.best) {
       const b = el('button', '', '👁 Show the better move');
       b.onclick = () => {
@@ -4189,13 +4572,13 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   }
 
   function tips(data) {
-    const mine = data.moves.filter(m => m.by === view.human);
+    const mine = mineOf(data);
     const worst = mine.filter(m => m.loss >= 120).sort((a, b) => b.loss - a.loss).slice(0, 3);
     const box = el('div', 'card');
     if (!worst.length) { box.innerHTML = '<h3>Summary</h3><p>No big mistakes in this game — well played. Keep checking every capture and check before you move.</p>'; return box; }
     box.innerHTML = '<h3>Your biggest moments</h3>';
     worst.forEach(m => {
-      const b = el('button', 'rv', `<span class="muted">${m.by === WHITE ? Math.floor(m.i / 2) + 1 + '.' : Math.floor(m.i / 2) + 1 + '…'}</span><b>${esc(m.san)}</b><span class="${m.cls.css}">${m.cls.sym} ${m.cls.label}</span><span class="muted small">better: ${esc(m.best)}</span>`);
+      const b = el('button', 'rv', `<span class="muted">${numLabel(m)}</span><b>${esc(m.san)}</b><span class="${m.cls.css}">${m.cls.sym} ${m.cls.label}</span><span class="muted small">better: ${esc(m.best)}</span>`);
       b.onclick = () => select(data, m.i);
       box.appendChild(b);
     });
@@ -4209,8 +4592,8 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     draw(data);
   }
 
-  ZW.registerMode('review', { enter, exit() { token++; ZW.coach.stop(); } });
-  window.ZW_REVIEW = { grade };
+  ZW.registerMode('review', { enter, exit() { token++; wantImport = false; ZW.coach.stop(); } });
+  window.ZW_REVIEW = { grade, parsePgn, showImport() { wantImport = true; if (ZW.S.mode === 'review') enter(); else ZW.setMode('review'); } };
 })();
 </script>
 </body>
