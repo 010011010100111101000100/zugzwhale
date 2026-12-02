@@ -235,6 +235,10 @@ body.no-legal .sq.target::after { display: none; }
 .histrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)}
 .histrow .grow{flex:1;min-width:8em}
 @media (max-width: 560px) { .hbtns { flex-wrap: wrap; } .hbtns .ghost { padding: 6px 9px; font-size: .85rem; } header { flex-wrap: wrap; } }
+
+.mpchat{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:8px 0;font-size:.9rem}
+.mpsys{color:var(--muted);font-style:italic}
+.pane textarea,.pane input[type=text]{width:100%;box-sizing:border-box;margin:6px 0}
 </style>
 </head>
 <body>
@@ -269,6 +273,7 @@ body.no-legal .sq.target::after { display: none; }
   <button class="tab" role="tab" data-tab="analysis" aria-selected="false">📊 Analysis</button>
   <button class="tab" role="tab" data-tab="review" aria-selected="false">🔍 Review</button>
   <button class="tab" role="tab" data-tab="career" aria-selected="false">🏆 Career</button>
+  <button class="tab" role="tab" data-tab="multi" aria-selected="false">🌐 Multiplayer</button>
 </nav>
 
 <main class="layout">
@@ -345,6 +350,7 @@ body.no-legal .sq.target::after { display: none; }
   <section class="pane" data-panel="analysis" id="pane-analysis" hidden></section>
   <section class="pane" data-panel="review" id="pane-review" hidden></section>
   <section class="pane" data-panel="career" id="pane-career" hidden></section>
+  <section class="pane" data-panel="multi" id="pane-multi" hidden></section>
 </aside>
 </main>
 
@@ -2303,6 +2309,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   let liveW = null, liveSeq = 0;
   function live(fen, moves, n, stages, cb) {
     const id = 'L' + (++liveSeq);
+    let cancelled = false;
     if (liveW) { try { liveW.terminate(); } catch (e) { } liveW = null; }
     let w = noWorkers ? null : makeWorker();
     if (w) {
@@ -2312,7 +2319,6 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       w.postMessage({ type: 'multi', id, startFen: fen, moves, n, stages });
       return { cancel() { if (liveW === w && w) { try { w.terminate(); } catch (e) { } liveW = null; } cancelled = true; } };
     }
-    let cancelled = false;
     function fallback() {
       mainBot = mainBot || new ZugzwhaleBot.Zugzwhale();
       let si = 0;
@@ -5177,7 +5183,9 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const bp = el('button', '', 'Load PGN'); bp.id = 'anLoadPgn'; bp.onclick = () => loadPgn(ta.value);
     const br = el('button', 'primary', '🔍 Review this game'); br.id = 'anReview';
     br.onclick = () => { if (st.moves.length < 2) { ZW.toast('Need at least two moves to review.'); return; } const human = posAt(st.moves.length).turn === C.WHITE ? C.BLACK : C.WHITE; ZW.lastGame = { startFen: st.startFen, moves: st.moves.slice(), human: ZW.S.flipped ? C.BLACK : C.WHITE, flipped: ZW.S.flipped }; ZW.setMode('review'); };
-    r2.append(bp, br);
+    const bpl = el('button', '', '▶ Play from here'); bpl.id = 'anPlay';
+    bpl.onclick = () => { const pos = ZW.S.pos; if (pos.status().over) { ZW.toast('That game is over.'); return; } ZW.playFrom(st.moves.slice(0, st.idx), pos.turn, st.startFen); };
+    r2.append(bp, bpl, br);
     lc.append(fen, r1, ta, r2);
     p.append(top, mc, lc);
     ui = { bar, barFill: fill, barText: text, lines, moves, opening, fen, turn: $('anTurn'), depth };
@@ -5194,6 +5202,14 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     ZW.setHooks({ afterMove: onMove });
     show();
   }
+  function key(e) {
+    if (ZW.S.mode !== 'analysis' || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+    if (e.key === 'ArrowLeft') { go(st.idx - 1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { go(st.idx + 1); e.preventDefault(); }
+    else if (e.key === 'Home') { go(0); e.preventDefault(); }
+    else if (e.key === 'End') { go(st.moves.length); e.preventDefault(); }
+  }
+  document.addEventListener('keydown', key);
   function exit() { stop(); ui = null; }
 
   ZW.registerMode('analysis', { enter, exit });
@@ -5294,6 +5310,308 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 
   ZW.registerMode('career', { enter, exit() { } });
   window.ZW_CAREER = { summarize, ACH };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess, { $ } = ZW;
+  const WHITE = C.WHITE, BLACK = C.BLACK;
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+
+  const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] };
+  const m = { pc: null, ch: null, role: '', state: 'idle', myColor: WHITE, myName: '', oppName: 'Opponent', game: null, chat: [], rematch: { me: false, opp: false }, drawOffered: false, unread: 0, ui: null, code: '' };
+
+  async function pack(obj) {
+    const s = JSON.stringify(obj);
+    try {
+      if (typeof CompressionStream === 'function') {
+        const buf = await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+        let bin = ''; new Uint8Array(buf).forEach(b => { bin += String.fromCharCode(b); });
+        return 'Z1.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+    } catch (e) { }
+    return 'P1.' + btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  async function unpack(code) {
+    code = String(code || '').replace(/\s+/g, '');
+    const kind = code.slice(0, 3), body = code.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(body + '==='.slice((body.length + 3) % 4));
+    if (kind === 'Z1.') {
+      const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const out = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      return JSON.parse(out);
+    }
+    if (kind === 'P1.') return JSON.parse(decodeURIComponent(escape(bin)));
+    throw new Error('bad code');
+  }
+
+  function gathered(pc) {
+    return new Promise((res) => {
+      if (pc.iceGatheringState === 'complete') return res();
+      const done = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', done); res(); } };
+      pc.addEventListener('icegatheringstatechange', done);
+      setTimeout(res, 5000);
+    });
+  }
+
+  function reset(keepUi) {
+    try { if (m.ch) m.ch.close(); } catch (e) { }
+    try { if (m.pc) m.pc.close(); } catch (e) { }
+    m.pc = null; m.ch = null; m.state = 'idle'; m.role = ''; m.game = null; m.chat = []; m.rematch = { me: false, opp: false }; m.drawOffered = false; m.code = '';
+    if (!keepUi) m.ui = null;
+  }
+
+  function send(o) { try { if (m.ch && m.ch.readyState === 'open') m.ch.send(JSON.stringify(o)); } catch (e) { } }
+
+  function wireChannel(ch) {
+    m.ch = ch;
+    ch.onopen = () => {
+      m.state = 'connected';
+      send({ t: 'hello', name: m.myName });
+      if (m.role === 'host') startGame(m.hostColor === 'r' ? (Math.random() < 0.5 ? WHITE : BLACK) : m.hostColor === 'b' ? BLACK : WHITE, true);
+      refresh();
+    };
+    ch.onclose = () => { if (m.state === 'connected') { m.state = 'closed'; note('Opponent disconnected.'); ZW.toast('Opponent disconnected.'); refresh(); } };
+    ch.onmessage = (e) => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } onMsg(d); };
+  }
+
+  function note(t) { m.chat.push({ sys: true, text: t }); drawChat(); }
+
+  function startGame(myColor, announce) {
+    m.myColor = myColor;
+    m.game = { pos: new C.Position(), moves: [], over: false, result: '' };
+    m.rematch = { me: false, opp: false }; m.drawOffered = false;
+    if (announce) send({ t: 'start', color: 1 - myColor });
+    if (ZW.S.mode === 'multi') showBoard();
+    note('Game started — you are ' + (myColor === WHITE ? 'White' : 'Black') + '.');
+    ZW.audio.play('start');
+    refresh();
+  }
+
+  function onMsg(d) {
+    if (d.t === 'hello') { m.oppName = String(d.name || 'Opponent').slice(0, 24); refresh(); }
+    else if (d.t === 'start' && m.role === 'guest') { startGame(d.color === WHITE ? WHITE : BLACK, false); }
+    else if (d.t === 'move' && m.game && !m.game.over) {
+      const g = m.game;
+      if (g.pos.turn === m.myColor) return;
+      const mv = g.pos.parseUCI(String(d.uci));
+      if (!mv) { note('Opponent sent an illegal move; ignored.'); return; }
+      if (ZW.S.mode === 'multi') { ZW.playMove(d.uci, false); }
+      else { g.pos.makeMove(mv); g.moves.push(d.uci); m.unread++; ZW.toast('Opponent moved in Multiplayer.'); checkEnd(); }
+    }
+    else if (d.t === 'resign' && m.game && !m.game.over) { endGame(m.myColor === WHITE ? '1-0' : '0-1', 'Opponent resigned. You win!'); }
+    else if (d.t === 'draw') { if (m.game && !m.game.over) { m.drawOffered = true; note('Opponent offers a draw.'); refresh(); } }
+    else if (d.t === 'draw-yes') { if (m.game && !m.game.over) endGame('1/2-1/2', 'Draw agreed.'); }
+    else if (d.t === 'chat') { m.chat.push({ who: m.oppName, text: String(d.text || '').slice(0, 300) }); ZW.audio.play('select'); drawChat(); }
+    else if (d.t === 'rematch') { m.rematch.opp = true; note('Opponent wants a rematch.'); tryRematch(); refresh(); }
+  }
+
+  function tryRematch() {
+    if (m.rematch.me && m.rematch.opp && m.role === 'host') startGame(1 - m.myColor, true);
+  }
+
+  function endGame(result, text) {
+    if (!m.game) return;
+    m.game.over = true; m.game.result = result; m.game.text = text;
+    ZW.S.over = true;
+    note(text);
+    const mine = (result === '1-0' && m.myColor === WHITE) || (result === '0-1' && m.myColor === BLACK);
+    ZW.audio.play(result === '1/2-1/2' ? 'draw' : mine ? 'win' : 'lose');
+    refresh();
+  }
+
+  function checkEnd() {
+    const g = m.game; if (!g || g.over) return;
+    const st = g.pos.status();
+    if (st.over) endGame(st.result, st.reason === 'checkmate' ? (st.winner === m.myColor ? 'Checkmate — you win! 🎉' : 'Checkmate — you lose.') : 'Draw by ' + st.reason + '.');
+  }
+
+  function onBoardMove() {
+    const g = m.game; if (!g) return;
+    const hist = ZW.S.history, last = hist[hist.length - 1];
+    if (!last) return;
+    const byMe = last.mover === m.myColor;
+    if (g.moves.length < hist.length) { g.moves.push(last.uci); if (g.pos.parseUCI(last.uci)) g.pos.makeMove(g.pos.parseUCI(last.uci)); }
+    if (byMe) send({ t: 'move', uci: last.uci });
+    checkEnd();
+    refresh();
+  }
+
+  function showBoard() {
+    const g = m.game; if (!g) return;
+    ZW.loadLine(C.START_FEN, g.moves, { human: m.myColor, flipped: m.myColor === BLACK });
+    ZW.S.over = g.over;
+    ZW.lock(false);
+    ZW.setNames(m.myColor === WHITE ? { top: m.oppName, bottom: m.myName + ' (you)', avTop: '🧑', avBottom: '🙂' } : { top: m.oppName, bottom: m.myName + ' (you)', avTop: '🧑', avBottom: '🙂' });
+    ZW.setHooks({
+      beforeMove: () => { if (!m.game || m.game.over || m.state !== 'connected') { ZW.toast('The game is not active.'); return false; } return true; },
+      afterMove: onBoardMove
+    });
+  }
+
+  async function makePeer() {
+    reset(true);
+    m.myName = (m.ui.name.value || 'Player').trim().slice(0, 24) || 'Player';
+    try { localStorage.setItem('zugzwhale.mpname', m.myName); } catch (e) { }
+    const pc = new RTCPeerConnection(ICE);
+    m.pc = pc;
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') { setHint('Could not connect (a strict firewall may block peer-to-peer). Try again or use another network.'); m.state = 'failed'; refresh(); }
+    };
+    return pc;
+  }
+
+  async function createInvite() {
+    if (!window.RTCPeerConnection) { setHint('This browser does not support peer-to-peer connections.'); return; }
+    const pc = await makePeer();
+    m.role = 'host'; m.hostColor = m.ui.color.value; m.state = 'hosting';
+    const ch = pc.createDataChannel('chess'); wireChannel(ch);
+    setHint('Creating your invite…');
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    m.code = await pack({ t: 'offer', sdp: pc.localDescription.sdp });
+    m.ui.invite.value = m.code;
+    m.ui.link.value = location.href.split('#')[0] + '#join=' + m.code;
+    m.ui.hostBox.hidden = false;
+    setHint('Send the invite to your friend, then paste their reply code below.');
+    refresh();
+  }
+
+  async function acceptReply() {
+    try {
+      const d = await unpack(m.ui.reply.value);
+      if (d.t !== 'answer' || !m.pc) throw new Error('x');
+      await m.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+      setHint('Connecting…');
+    } catch (e) { setHint('That reply code is not valid. Copy the whole code.'); }
+  }
+
+  async function joinWith(code) {
+    if (!window.RTCPeerConnection) { setHint('This browser does not support peer-to-peer connections.'); return; }
+    let d;
+    try { d = await unpack(code); if (d.t !== 'offer') throw new Error('x'); } catch (e) { setHint('That invite code is not valid. Copy the whole code.'); return; }
+    const pc = await makePeer();
+    m.role = 'guest'; m.state = 'joining';
+    pc.ondatachannel = (e) => wireChannel(e.channel);
+    await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    setHint('Creating your reply…');
+    await gathered(pc);
+    m.ui.answer.value = await pack({ t: 'answer', sdp: pc.localDescription.sdp });
+    m.ui.joinBox.hidden = false;
+    setHint('Send this reply code back to your friend. The game starts when they paste it.');
+    refresh();
+  }
+
+  function setHint(t) { if (m.ui) m.ui.hint.textContent = t; }
+
+  function copy(text) { try { navigator.clipboard.writeText(text); ZW.toast('Copied.'); } catch (e) { ZW.toast('Select the text and copy it.'); } }
+
+  function drawChat() {
+    if (!m.ui) return;
+    const box = m.ui.chat; box.innerHTML = '';
+    m.chat.slice(-60).forEach(c => box.appendChild(el('div', c.sys ? 'mpsys' : 'mpmsg', c.sys ? esc(c.text) : '<b>' + esc(c.who) + ':</b> ' + esc(c.text))));
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function refresh() {
+    const u = m.ui; if (!u) return;
+    const conn = m.state === 'connected', g = m.game;
+    u.setup.hidden = conn || m.state === 'closed' && false;
+    u.setup.hidden = conn;
+    u.game.hidden = !(conn || m.state === 'closed');
+    const dis = !conn || !g || g.over;
+    u.resign.disabled = dis; u.draw.disabled = dis; u.drawYes.hidden = !(m.drawOffered && g && !g.over);
+    u.rematch.disabled = !(g && g.over && conn);
+    u.send.disabled = !conn;
+    if (g) {
+      const turn = g.over ? (g.text || 'Game over') : (g.pos.turn === m.myColor ? 'Your move' : m.oppName + ' to move');
+      u.status.textContent = (conn ? '' : 'Disconnected · ') + turn;
+      u.status.dataset.kind = g.over ? 'info' : 'check';
+    } else u.status.textContent = conn ? 'Connected — waiting for the game to start…' : '';
+    u.analyse.disabled = !(g && g.moves.length >= 1);
+  }
+
+  function enter() {
+    const p = $('pane-multi');
+    p.innerHTML = '';
+    const top = el('div', 'card');
+    top.innerHTML = '<h3>🌐 Multiplayer</h3><p class="muted small">Play a friend directly from browser to browser. There is no server and no queue: one of you creates an invite code, the other pastes it, and you swap two codes (or one link). Needs both people online at once.</p>';
+    const nm = el('input'); nm.id = 'mpName'; nm.type = 'text'; nm.maxLength = 24; nm.placeholder = 'Your name'; nm.setAttribute('aria-label', 'Your name');
+    try { nm.value = m.myName || localStorage.getItem('zugzwhale.mpname') || ''; } catch (e) { nm.value = m.myName || ''; }
+    top.appendChild(nm);
+    const hint = el('p', 'small'); hint.id = 'mpHint';
+    top.appendChild(hint);
+
+    const setup = el('div');
+    const host = el('div', 'card');
+    host.innerHTML = '<label>Host a game</label>';
+    const color = el('select'); color.id = 'mpColor'; color.setAttribute('aria-label', 'Your colour'); color.innerHTML = '<option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option>';
+    const mk = el('button', 'primary', 'Create invite'); mk.id = 'mpCreate'; mk.type = 'button'; mk.onclick = () => createInvite();
+    const hostBox = el('div'); hostBox.hidden = true;
+    const invite = el('textarea'); invite.id = 'mpInvite'; invite.rows = 3; invite.readOnly = true; invite.setAttribute('aria-label', 'Invite code');
+    const link = el('input'); link.id = 'mpLink'; link.type = 'text'; link.readOnly = true; link.setAttribute('aria-label', 'Invite link');
+    const r1 = el('div', 'row wrap gap');
+    const c1 = el('button', '', 'Copy code'); c1.onclick = () => copy(invite.value);
+    const c2 = el('button', '', 'Copy link'); c2.onclick = () => copy(link.value);
+    r1.append(c1, c2);
+    const reply = el('textarea'); reply.id = 'mpReply'; reply.rows = 3; reply.placeholder = "Paste your friend's reply code here"; reply.setAttribute('aria-label', 'Reply code');
+    const cn = el('button', 'primary', 'Connect'); cn.id = 'mpConnect'; cn.onclick = () => acceptReply();
+    hostBox.append(invite, link, r1, reply, cn);
+    const hr = el('div', 'row wrap gap'); hr.append(color, mk);
+    host.append(hr, hostBox);
+
+    const join = el('div', 'card');
+    join.innerHTML = '<label>Join a game</label>';
+    const code = el('textarea'); code.id = 'mpCode'; code.rows = 3; code.placeholder = "Paste your friend's invite code here"; code.setAttribute('aria-label', 'Invite code to join');
+    const jn = el('button', 'primary', 'Join'); jn.id = 'mpJoin'; jn.onclick = () => joinWith(code.value);
+    const joinBox = el('div'); joinBox.hidden = true;
+    const answer = el('textarea'); answer.id = 'mpAnswer'; answer.rows = 3; answer.readOnly = true; answer.setAttribute('aria-label', 'Your reply code');
+    const c3 = el('button', '', 'Copy reply code'); c3.onclick = () => copy(answer.value);
+    joinBox.append(answer, c3);
+    join.append(code, jn, joinBox);
+    setup.append(host, join);
+
+    const game = el('div'); game.hidden = true;
+    const status = el('div', 'status'); status.id = 'mpStatus';
+    const ctl = el('div', 'row wrap gap controls');
+    const mkb = (t, id, f, cls) => { const b = el('button', cls || '', t); b.id = id; b.type = 'button'; b.onclick = f; ctl.appendChild(b); return b; };
+    const resign = mkb('Resign', 'mpResign', () => { if (!m.game || m.game.over) return; send({ t: 'resign' }); endGame(m.myColor === WHITE ? '0-1' : '1-0', 'You resigned.'); }, 'danger');
+    const draw = mkb('Offer draw', 'mpDraw', () => { send({ t: 'draw' }); note('You offered a draw.'); });
+    const drawYes = mkb('Accept draw', 'mpDrawYes', () => { send({ t: 'draw-yes' }); endGame('1/2-1/2', 'Draw agreed.'); }, 'primary'); drawYes.hidden = true;
+    const rematch = mkb('Rematch', 'mpRematch', () => { m.rematch.me = true; send({ t: 'rematch' }); note('Rematch requested.'); tryRematch(); });
+    mkb('⇅ Flip', 'mpFlip', () => ZW.flip());
+    const analyse = mkb('📊 Analyse', 'mpAnalyse', () => { if (m.game) { ZW.analysisSeed = { startFen: C.START_FEN, moves: m.game.moves.slice() }; ZW.setMode('analysis'); } });
+    mkb('Leave', 'mpLeave', () => { reset(); enter(); }, 'ghost');
+    const chat = el('div', 'mpchat'); chat.id = 'mpChat';
+    const cr = el('div', 'row gap');
+    const ci = el('input'); ci.id = 'mpChatIn'; ci.type = 'text'; ci.maxLength = 300; ci.placeholder = 'Say something nice…'; ci.setAttribute('aria-label', 'Chat message'); ci.style.flex = '1';
+    const sd = el('button', '', 'Send'); sd.id = 'mpSend';
+    const doSend = () => { const t = ci.value.trim(); if (!t) return; send({ t: 'chat', text: t }); m.chat.push({ who: 'You', text: t }); ci.value = ''; drawChat(); };
+    sd.onclick = doSend; ci.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
+    cr.append(ci, sd);
+    game.append(status, ctl, chat, cr);
+    p.append(top, setup, game);
+
+    m.ui = { name: nm, hint, color, invite, link, hostBox, reply, setup, game, joinBox, answer, status, resign, draw, drawYes, rematch, send: sd, analyse, chat };
+    if (m.code && m.role === 'host') { invite.value = m.code; hostBox.hidden = false; link.value = location.href.split('#')[0] + '#join=' + m.code; }
+    m.unread = 0;
+    if (m.game) showBoard(); else { ZW.load(C.START_FEN, { human: WHITE }); ZW.lock(true); ZW.setNames({ top: 'Opponent', bottom: 'You', avTop: '🧑', avBottom: '🙂' }); }
+    drawChat(); refresh();
+  }
+
+  ZW.registerMode('multi', { enter, exit() { m.ui = null; } });
+  window.addEventListener('load', () => {
+    const h = location.hash || '';
+    if (h.startsWith('#join=')) {
+      const code = h.slice(6);
+      ZW.setMode('multi');
+      setTimeout(() => { if (m.ui) { m.ui.name.value = m.ui.name.value || 'Guest'; $('mpCode').value = code; joinWith(code); } }, 50);
+    }
+  });
+  window.ZW_MULTI = { m, pack, unpack };
 })();
 </script>
 </body>
