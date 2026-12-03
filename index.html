@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zugzwhale — Play, Learn &amp; Train Chess</title>
 <meta name="description" content="Play chess in your browser against Zugzwhale, a from-scratch chess engine. Full rules: castling, en passant, promotion, check, checkmate.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Zugzwhale — free chess vs 52 bots, lessons, daily puzzle">
+<meta property="og:description" content="Play chess against 52 bots up to ~2500 Elo, learn with a talking coach, solve the daily puzzle and challenge friends. Free, no sign-up.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Zugzwhale — free chess vs 52 bots">
+<meta name="twitter:description" content="Can you beat the whale? Free chess in your browser, no sign-up.">
+<meta name="theme-color" content="#0b2a3a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%230e3b4a'/%3E%3Cpath d='M8 38c0-12 10-20 22-20 8 0 12 4 16 4 6 0 10-4 10-4s-1 8-6 12c-3 3-3 5-1 8 2 4-2 8-8 8H22C14 46 8 44 8 38z' fill='%2362e6d4'/%3E%3Ccircle cx='20' cy='33' r='2.5' fill='%230e3b4a'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -239,6 +246,15 @@ body.no-legal .sq.target::after { display: none; }
 .mpchat{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:8px 0;font-size:.9rem}
 .mpsys{color:var(--muted);font-style:italic}
 .pane textarea,.pane input[type=text]{width:100%;box-sizing:border-box;margin:6px 0}
+
+.dailygrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+.dcell{text-align:center;padding:6px 0;border-radius:8px;border:1px solid var(--line);font-size:.85rem}
+.dcell.ok{background:rgba(80,200,120,.35)}.dcell.bad{background:rgba(220,80,80,.3)}
+
+.wlist{list-style:none;padding:0;margin:10px 0 14px}.wlist li{margin:6px 0}
+.streak.pending{border-color:var(--accent);box-shadow:0 0 0 0 rgba(98,230,212,.5);animation:pulse 2.2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(98,230,212,0)}100%{box-shadow:0 0 0 0 rgba(98,230,212,0)}}
+@media (prefers-reduced-motion:reduce){.streak.pending{animation:none}}
 </style>
 </head>
 <body>
@@ -270,6 +286,7 @@ body.no-legal .sq.target::after { display: none; }
   <button class="tab" role="tab" data-tab="puzzles" aria-selected="false">🧩 Puzzles</button>
   <button class="tab" role="tab" data-tab="endgames" aria-selected="false">♚ Endgames</button>
   <button class="tab" role="tab" data-tab="openings" aria-selected="false">📖 Openings</button>
+  <button class="tab" role="tab" data-tab="daily" aria-selected="false">📅 Daily</button>
   <button class="tab" role="tab" data-tab="analysis" aria-selected="false">📊 Analysis</button>
   <button class="tab" role="tab" data-tab="review" aria-selected="false">🔍 Review</button>
   <button class="tab" role="tab" data-tab="career" aria-selected="false">🏆 Career</button>
@@ -347,6 +364,7 @@ body.no-legal .sq.target::after { display: none; }
   <section class="pane" data-panel="puzzles" id="pane-puzzles" hidden></section>
   <section class="pane" data-panel="endgames" id="pane-endgames" hidden></section>
   <section class="pane" data-panel="openings" id="pane-openings" hidden></section>
+  <section class="pane" data-panel="daily" id="pane-daily" hidden></section>
   <section class="pane" data-panel="analysis" id="pane-analysis" hidden></section>
   <section class="pane" data-panel="review" id="pane-review" hidden></section>
   <section class="pane" data-panel="career" id="pane-career" hidden></section>
@@ -4997,6 +5015,145 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 (function () {
   'use strict';
   const ZW = window.ZW, C = ZW.Chess, { $ } = ZW;
+  const BLACK = C.BLACK;
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const PZ = () => window.ZW_PUZZLES || [];
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function dateKey(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function puzzleFor(key) { const p = PZ(); return p.length ? p[hash('zw-daily-' + key) % p.length] : null; }
+  const data = () => ZW.store.get('daily', {});
+
+  function streakOf(d, today) {
+    let n = 0; const c = new Date(today + 'T12:00:00');
+    if (!(d[dateKey(c)] && d[dateKey(c)].solved)) c.setDate(c.getDate() - 1);
+    while (d[dateKey(c)] && d[dateKey(c)].solved) { n++; c.setDate(c.getDate() - 1); }
+    return n;
+  }
+  function best(d) {
+    const keys = Object.keys(d).filter(k => d[k].solved).sort();
+    let b = 0, run = 0, prev = null;
+    keys.forEach(k => { const dt = new Date(k + 'T12:00:00'); if (prev && Math.round((dt - prev) / 864e5) === 1) run++; else run = 1; prev = dt; b = Math.max(b, run); });
+    return b;
+  }
+  function shareText(key, rec, streak) {
+    const bad = Math.min(rec.tries || 0, 6);
+    const row = rec.solved ? '🟥'.repeat(bad) + '🟩' : '⬛⬛⬛';
+    return 'Zugzwhale Daily ' + key + '\n' + row + (streak ? '\n🔥 ' + streak + '-day streak' : '') + '\n' + location.href.split('#')[0];
+  }
+
+  const st = { z: null, key: '', stage: 0, tries: 0, done: false, token: 0, hintShown: false };
+
+  function save() { const d = data(); d[st.key] = { solved: st.done === 'solved', gaveUp: st.done === 'gaveup', tries: st.tries }; ZW.store.set('daily', d); }
+
+  function start() {
+    st.token++;
+    st.key = dateKey(); st.z = puzzleFor(st.key); st.stage = 0; st.hintShown = false;
+    const rec = data()[st.key];
+    st.tries = rec ? rec.tries || 0 : 0;
+    st.done = rec ? (rec.solved ? 'solved' : rec.gaveUp ? 'gaveup' : false) : false;
+    const turn = new C.Position(st.z.fen).turn;
+    ZW.load(st.z.fen, { human: turn, flipped: turn === BLACK });
+    ZW.setNames({ top: 'Daily puzzle', bottom: 'You (' + (turn === BLACK ? 'Black' : 'White') + ')', avTop: '📅', avBottom: '🙂' });
+    ZW.lock(!!st.done);
+    ZW.setHooks({ beforeMove, afterMove });
+    draw(st.done === 'solved' ? 'You already solved today\'s puzzle. Come back tomorrow!' : st.done === 'gaveup' ? 'Today\'s puzzle is finished. Come back tomorrow.' : '', st.done === 'solved' ? 'good' : '');
+  }
+
+  function remaining() { return st.z.theme.startsWith('mate') ? st.z.moves - st.stage : 1; }
+
+  function beforeMove(m) {
+    const z = st.z, pos = ZW.S.pos, k = st.stage;
+    let ok;
+    if (z.theme.startsWith('mate') && remaining() === 1) { pos.makeMove(m); ok = pos.status().reason === 'checkmate'; pos.unmake(); }
+    else ok = pos.toUCI(m) === z.line[2 * k];
+    if (!ok) {
+      st.tries++; save();
+      ZW.shake(C.mFrom(m)); ZW.audio.play('wrong');
+      draw('Not the best move (' + st.tries + ' miss' + (st.tries === 1 ? '' : 'es') + '). Look for checks, captures and threats.', 'bad');
+      return false;
+    }
+    return true;
+  }
+
+  function afterMove(m, byHuman) {
+    if (!byHuman) return;
+    const z = st.z, k = st.stage;
+    const last = z.theme.startsWith('mate') ? (z.moves - k === 1) : true;
+    if (!last) {
+      ZW.lock(true); const tok = st.token;
+      setTimeout(() => {
+        if (tok !== st.token || ZW.S.mode !== 'daily') return;
+        ZW.playMove(z.line[2 * k + 1], false); st.stage++; ZW.lock(false);
+        draw('Good move! Keep going…', 'good');
+      }, 550);
+      return;
+    }
+    st.done = 'solved'; save(); ZW.lock(true); ZW.sounds.end();
+    draw('Solved! 🎉', 'good');
+  }
+
+  async function giveUp() {
+    if (st.done) return;
+    st.done = 'gaveup'; save(); ZW.lock(true); const tok = st.token;
+    draw('The solution is being shown…', 'bad');
+    const z = st.z;
+    for (let i = 2 * st.stage; i < Math.min(z.line.length, 2 * z.moves); i++) {
+      await sleep(750);
+      if (tok !== st.token || ZW.S.mode !== 'daily') return;
+      ZW.playMove(z.line[i], false);
+    }
+    draw('That was the solution. Try again tomorrow.', 'bad');
+  }
+
+  function share() {
+    const d = data(), rec = d[st.key] || { tries: st.tries, solved: st.done === 'solved' };
+    const text = shareText(st.key, rec, streakOf(d, st.key));
+    if (navigator.share) { navigator.share({ text }).catch(() => { }); return; }
+    try { navigator.clipboard.writeText(text); ZW.toast('Result copied — paste it anywhere!'); } catch (e) { ZW.toast('Could not copy.'); }
+  }
+
+  function draw(msg, kind) {
+    const p = $('pane-daily'); p.innerHTML = '';
+    const d = data(), streak = streakOf(d, st.key), z = st.z;
+    const side = new C.Position(z.fen).turn === BLACK ? 'Black' : 'White';
+    const card = el('div', 'card');
+    card.innerHTML = `<h3>📅 Daily puzzle · ${esc(st.key)}</h3><p class="lead">${side} to move — ${z.theme.startsWith('mate') ? 'mate in ' + z.moves : 'find the best move'}.</p>` +
+      `<div class="stats"><div class="stat"><b id="dailyStreak">${streak}</b><span>day streak</span></div><div class="stat"><b>${best(d)}</b><span>best streak</span></div><div class="stat"><b>${st.tries}</b><span>misses</span></div><div class="stat"><b>${Object.values(d).filter(x => x.solved).length}</b><span>solved total</span></div></div>`;
+    p.appendChild(card);
+    if (msg) p.appendChild(el('div', 'msg ' + (kind || ''), esc(msg)));
+    const row = el('div', 'row wrap gap');
+    if (!st.done) {
+      const hint = el('button', '', '💡 Hint'); hint.id = 'dailyHint';
+      hint.onclick = () => { const m = ZW.S.pos.parseUCI(st.z.line[2 * st.stage]); if (m) { ZW.setMarks([ZW.S.pos.toUCI(m).slice(0, 2)]); draw('Move the highlighted piece.', ''); } };
+      const gu = el('button', 'ghost', 'Give up'); gu.id = 'dailyGiveUp'; gu.onclick = giveUp;
+      row.append(hint, gu);
+    }
+    const sh = el('button', 'primary', '📤 Share result'); sh.id = 'dailyShare'; sh.disabled = !st.done; sh.onclick = share;
+    row.appendChild(sh);
+    p.appendChild(row);
+    const hist = el('div', 'card');
+    hist.innerHTML = '<label>Last 14 days</label>';
+    const g = el('div', 'dailygrid');
+    const c = new Date();
+    for (let i = 13; i >= 0; i--) {
+      const dt = new Date(c); dt.setDate(c.getDate() - i); const k = dateKey(dt), r = d[k];
+      const cell = el('span', 'dcell' + (r && r.solved ? ' ok' : r && r.gaveUp ? ' bad' : ''), String(dt.getDate()));
+      cell.title = k; g.appendChild(cell);
+    }
+    hist.appendChild(g); p.appendChild(hist);
+  }
+
+  ZW.registerMode('daily', { enter() { if (!puzzleFor(dateKey())) { $('pane-daily').innerHTML = '<div class="msg bad">No puzzles bundled.</div>'; return; } start(); }, exit() { st.token++; } });
+  window.ZW_DAILY = { dateKey, puzzleFor, streakOf, shareText, hash };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess, { $ } = ZW;
   const MATE_BOUND = 29500;
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -5145,6 +5302,27 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     } catch (e) { ZW.toast(e.message); return false; }
   }
 
+  const b64 = (str) => btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64 = (t) => { t = t.replace(/-/g, '+').replace(/_/g, '/'); return decodeURIComponent(escape(atob(t + '==='.slice((t.length + 3) % 4)))); };
+  function shareUrl() {
+    const o = { m: st.moves.join(' ') };
+    if (st.startFen !== C.START_FEN) o.f = st.startFen;
+    if (st.idx !== st.moves.length) o.i = st.idx;
+    return location.href.split('#')[0] + '#g=' + b64(JSON.stringify(o));
+  }
+  function seedFromHash() {
+    const h = location.hash || '';
+    if (!h.startsWith('#g=')) return false;
+    try {
+      const o = JSON.parse(unb64(h.slice(3)));
+      const fen = o.f || C.START_FEN, p = new C.Position(fen), mv = [];
+      for (const u of String(o.m || '').split(' ').filter(Boolean)) { const m = p.parseUCI(u); if (!m) break; mv.push(u); p.makeMove(m); }
+      ZW.analysisSeed = { startFen: fen, moves: mv, idx: o.i !== undefined ? Math.min(+o.i, mv.length) : mv.length };
+      return true;
+    } catch (e) { return false; }
+  }
+  window.addEventListener('load', () => { if (seedFromHash()) ZW.setMode('analysis'); });
+
   function build(p) {
     p.innerHTML = '';
     const bar = el('div', 'evbar'); bar.setAttribute('role', 'meter'); bar.setAttribute('aria-label', 'Evaluation, White share'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.id = 'evbar';
@@ -5185,7 +5363,9 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     br.onclick = () => { if (st.moves.length < 2) { ZW.toast('Need at least two moves to review.'); return; } const human = posAt(st.moves.length).turn === C.WHITE ? C.BLACK : C.WHITE; ZW.lastGame = { startFen: st.startFen, moves: st.moves.slice(), human: ZW.S.flipped ? C.BLACK : C.WHITE, flipped: ZW.S.flipped }; ZW.setMode('review'); };
     const bpl = el('button', '', '▶ Play from here'); bpl.id = 'anPlay';
     bpl.onclick = () => { const pos = ZW.S.pos; if (pos.status().over) { ZW.toast('That game is over.'); return; } ZW.playFrom(st.moves.slice(0, st.idx), pos.turn, st.startFen); };
-    r2.append(bp, bpl, br);
+    const bsh = el('button', '', '🔗 Copy share link'); bsh.id = 'anShare';
+    bsh.onclick = () => { if (!st.moves.length) { ZW.toast('Make some moves first.'); return; } const u = shareUrl(); try { navigator.clipboard.writeText(u); ZW.toast('Link copied — anyone who opens it sees this game.'); } catch (e) { ZW.toast('Could not copy the link.'); } };
+    r2.append(bp, bpl, bsh, br);
     lc.append(fen, r1, ta, r2);
     p.append(top, mc, lc);
     ui = { bar, barFill: fill, barText: text, lines, moves, opening, fen, turn: $('anTurn'), depth };
@@ -5213,7 +5393,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   function exit() { stop(); ui = null; }
 
   ZW.registerMode('analysis', { enter, exit });
-  window.ZW_ANALYSIS = { st, loadFen, loadPgn, go };
+  window.ZW_ANALYSIS = { st, loadFen, loadPgn, go, shareUrl, seedFromHash };
 })();
 </script>
 <script>
@@ -5249,6 +5429,53 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     { id: 'draw', icon: '🤝', name: 'Hold a draw', test: (o) => o.d >= 1 }
   ];
 
+  function rating(list) {
+    let r = 800, n = 0;
+    list.slice().reverse().forEach(g => {
+      const e = 1 / (1 + Math.pow(10, (g.elo - r) / 400)), sc = g.result === 'w' ? 1 : g.result === 'd' ? 0.5 : 0;
+      r += (n < 10 ? 40 : 24) * (sc - e); n++;
+    });
+    return Math.round(r);
+  }
+
+  const GLY = { 1: ['♙', '♟'], 2: ['♘', '♞'], 3: ['♗', '♝'], 4: ['♖', '♜'], 5: ['♕', '♛'], 6: ['♔', '♚'] };
+  function cardCanvas(g) {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 560;
+    const x = c.getContext('2d');
+    const bg = x.createLinearGradient(0, 0, 900, 560); bg.addColorStop(0, '#0b2a3a'); bg.addColorStop(1, '#14586b');
+    x.fillStyle = bg; x.fillRect(0, 0, 900, 560);
+    const pos = new ZW.Chess.Position(g.startFen);
+    for (const u of g.moves) { const m = pos.parseUCI(u); if (!m) break; pos.makeMove(m); }
+    const S = 56, ox = 40, oy = 56;
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const rank = g.human === 1 ? r : 7 - r, file = g.human === 1 ? 7 - f : f;
+      x.fillStyle = (r + f) % 2 ? '#4a8fa5' : '#d8ecf0'; x.fillRect(ox + f * S, oy + r * S, S, S);
+      const pc = pos.board[rank * 16 + file];
+      if (pc) { const t = pc & 7, white = (pc >> 3) === 0; x.font = '44px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = white ? '#fff' : '#101820'; x.strokeStyle = white ? '#101820' : '#fff'; x.lineWidth = 2; const ch = (GLY[t] || ['?'])[1]; x.strokeText(ch, ox + f * S + S / 2, oy + r * S + S / 2 + 2); x.fillText(ch, ox + f * S + S / 2, oy + r * S + S / 2 + 2); }
+    }
+    x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    x.fillStyle = '#9fe3f0'; x.font = '700 30px system-ui, sans-serif'; x.fillText('🐋 Zugzwhale', 530, 90);
+    const res = { w: 'VICTORY', d: 'DRAW', l: 'DEFEAT' }[g.result];
+    x.fillStyle = g.result === 'w' ? '#7ef0a8' : g.result === 'd' ? '#ffe08a' : '#ff9a9a';
+    x.font = '800 54px system-ui, sans-serif'; x.fillText(res, 530, 170);
+    x.fillStyle = '#fff'; x.font = '600 26px system-ui, sans-serif';
+    x.fillText('vs ' + g.name, 530, 225); x.fillStyle = '#bfe4ee'; x.font = '24px system-ui, sans-serif';
+    x.fillText('Bot rating ' + g.elo, 530, 262); x.fillText(Math.ceil(g.moves.length / 2) + ' moves', 530, 298);
+    x.fillText('My rating ' + g.myRating, 530, 334);
+    x.fillStyle = '#9fe3f0'; x.font = '20px system-ui, sans-serif'; x.fillText('Can you beat it?', 530, 470); x.fillText(location.host || 'zugzwhale', 530, 500);
+    return c;
+  }
+  function shareCard(g) {
+    const c = cardCanvas(g);
+    c.toBlob((blob) => {
+      if (!blob) { ZW.toast('Could not make the image.'); return; }
+      const file = new File([blob], 'zugzwhale-game.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], text: 'I played Zugzwhale!' }).catch(() => { }); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'zugzwhale-game.png'; document.body.appendChild(a); a.click(); a.remove();
+      ZW.toast('Image saved — post it anywhere!');
+    }, 'image/png');
+  }
+
   function challenge(n) {
     ZW.S.level = n; ZW.store.set('level', n);
     ZW.setMode('play');
@@ -5261,7 +5488,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const list = games(), o = summarize(list);
     const sum = el('div', 'card');
     const rate = o.n ? Math.round(100 * (o.w + o.d / 2) / o.n) : 0;
-    sum.innerHTML = `<h3>🏆 Your career</h3><p id="careerSummary"><b>${o.n}</b> games · <b>${o.w}</b> won · <b>${o.d}</b> drawn · <b>${o.l}</b> lost${o.n ? ' · score ' + rate + '%' : ''}</p>` +
+    sum.innerHTML = `<h3>🏆 Your career</h3><p id="careerSummary"><b id="careerRating">${rating(list)}</b> rating (estimate) · <b>${o.n}</b> games · <b>${o.w}</b> won · <b>${o.d}</b> drawn · <b>${o.l}</b> lost${o.n ? ' · score ' + rate + '%' : ''}</p>` +
       `<p class="muted small">${o.n ? 'Best win: a bot rated ' + (o.bestElo || 'none yet') + '. Current streak: ' + o.streak + '.' : 'Finish a game in the Play tab and it is saved here automatically (this browser only).'}</p>`;
     p.appendChild(sum);
 
@@ -5299,7 +5526,8 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       row.innerHTML = `<span>${lab}</span><span class="grow">vs ${esc(g.name)} (${g.elo}) · ${Math.ceil(g.moves.length / 2)} moves</span><span class="muted small">${new Date(g.ts).toLocaleDateString()}</span>`;
       const rv = el('button', 'ghost', 'Review'); rv.onclick = () => { ZW.lastGame = { startFen: g.startFen, moves: g.moves, human: g.human, flipped: g.human === 1, bot: g.bot }; ZW.setMode('review'); };
       const an = el('button', 'ghost', 'Analyse'); an.onclick = () => { ZW.analysisSeed = { startFen: g.startFen, moves: g.moves }; ZW.setMode('analysis'); };
-      row.append(rv, an); hist.appendChild(row);
+      const sc = el('button', 'ghost', '🖼 Card'); sc.className = 'ghost histcard'; sc.onclick = () => shareCard(Object.assign({}, g, { myRating: rating(list.slice(i)) }));
+      row.append(rv, an, sc); hist.appendChild(row);
     });
     if (list.length) { const clr = el('button', 'ghost danger', 'Clear history'); clr.id = 'careerClear'; clr.onclick = () => { if (confirm('Delete all saved games and stats?')) { ZW.store.set('career', []); enter(); } }; hist.appendChild(clr); }
     p.appendChild(hist);
@@ -5309,7 +5537,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   }
 
   ZW.registerMode('career', { enter, exit() { } });
-  window.ZW_CAREER = { summarize, ACH };
+  window.ZW_CAREER = { summarize, ACH, rating, cardCanvas };
 })();
 </script>
 <script>
@@ -5612,6 +5840,99 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     }
   });
   window.ZW_MULTI = { m, pack, unpack };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, { $ } = ZW;
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const base = () => location.href.split('#')[0];
+
+  function share(text, url, okMsg) {
+    if (navigator.share) { navigator.share({ text, url }).catch(() => { }); return; }
+    try { navigator.clipboard.writeText(text + ' ' + url); ZW.toast(okMsg || 'Copied — paste it anywhere!'); } catch (e) { ZW.toast('Could not copy.'); }
+  }
+
+  function challengeText(n) {
+    const b = ZW.botOf(n);
+    return { text: `${b.avatar} I dare you to beat ${b.name} (rated ${b.elo}) on Zugzwhale — a free chess bot that runs right in your browser. No sign-up.`, url: base() + '#bot=' + n };
+  }
+
+  function lastResult() {
+    const list = ZW.store.get('career', []);
+    const g = list[0];
+    if (!g || !ZW.S.over || g.bot !== ZW.S.level || g.moves.length !== ZW.S.history.length) return null;
+    return g;
+  }
+
+  function shareGame() {
+    const g = lastResult(), n = ZW.S.level, b = ZW.botOf(n);
+    let text;
+    if (g) text = g.result === 'w' ? `🏆 I beat ${b.name} (rated ${b.elo}) on Zugzwhale in ${Math.ceil(g.moves.length / 2)} moves! Think you can?`
+      : g.result === 'd' ? `🤝 I held ${b.name} (rated ${b.elo}) to a draw on Zugzwhale. Can you do better?`
+      : `${b.avatar} ${b.name} (rated ${b.elo}) beat me on Zugzwhale. Can you beat it?`;
+    else text = challengeText(n).text;
+    share(text, base() + '#bot=' + n);
+  }
+
+  function addButtons() {
+    const row = $('btnCopyPgn') && $('btnCopyPgn').parentNode;
+    if (!row || $('btnChallenge')) return;
+    const c = el('button', 'ghost', '⚔️ Challenge a friend'); c.id = 'btnChallenge'; c.onclick = () => { const o = challengeText(ZW.S.level); share(o.text, o.url, 'Challenge link copied — send it to a friend!'); };
+    const s = el('button', 'ghost', '📤 Share result'); s.id = 'btnShareGame'; s.onclick = shareGame;
+    row.append(c, s);
+  }
+
+  function modal(id, html) {
+    let m = $(id);
+    if (!m) { m = el('div', 'modal'); m.id = id; document.body.appendChild(m); }
+    m.hidden = false;
+    m.innerHTML = '<div class="modal-box wide" role="dialog" aria-modal="true">' + html + '</div>';
+    m.onclick = (e) => { if (e.target === m) m.hidden = true; };
+    return m;
+  }
+
+  function welcome() {
+    const m = modal('welcome',
+      '<h2>🐋 Welcome to Zugzwhale</h2>' +
+      '<p class="lead">Free chess. 52 bots from beginner to ~2500. No sign-up, no ads, nothing to install.</p>' +
+      '<ul class="wlist"><li>⚡ <b>Play instantly</b> — pick a bot and go</li><li>🎓 <b>56 lessons</b> and a coach that talks you through your mistakes</li><li>📅 <b>Daily puzzle</b> with streaks — share your result</li><li>🌐 <b>Play a friend</b> directly, browser to browser</li><li>🔍 <b>Game review</b> that only grades your moves</li></ul>' +
+      '<div class="row wrap gap"><button id="wPlay" class="primary grow">▶ Play now</button><button id="wDaily" class="grow">📅 Today\'s puzzle</button><button id="wLearn" class="grow">🎓 Learn chess</button></div>');
+    const close = (mode) => { m.hidden = true; ZW.store.set('welcomed', true); if (mode) ZW.setMode(mode); };
+    $('wPlay').onclick = () => close(); $('wDaily').onclick = () => close('daily'); $('wLearn').onclick = () => close('learn');
+  }
+
+  function challengeBanner(n) {
+    const b = ZW.botOf(n);
+    const m = modal('challenge',
+      `<h2>⚔️ You've been challenged!</h2><p class="lead" style="font-size:1.3rem">${esc(b.avatar)} Beat <b>${esc(b.name)}</b> <span class="muted">(rated ${b.elo})</span></p><p>${esc(b.blurb || '')}</p>` +
+      '<div class="row wrap gap"><button id="cWhite" class="primary grow">Play White</button><button id="cBlack" class="grow">Play Black</button></div>');
+    const go = (id) => { m.hidden = true; ZW.store.set('welcomed', true); ZW.S.level = n; ZW.store.set('level', n); ZW.setMode('play'); $(id).click(); };
+    $('cWhite').onclick = () => go('newWhite'); $('cBlack').onclick = () => go('newBlack');
+  }
+
+  function badge() {
+    const hb = document.querySelector('.hbtns'); if (!hb) return;
+    let b = $('btnStreak');
+    if (!b) { b = el('button', 'ghost streak', ''); b.id = 'btnStreak'; b.onclick = () => ZW.setMode('daily'); hb.insertBefore(b, hb.firstChild); }
+    const d = ZW.store.get('daily', {}), k = window.ZW_DAILY.dateKey();
+    const n = window.ZW_DAILY.streakOf(d, k), solved = !!(d[k] && (d[k].solved || d[k].gaveUp));
+    b.textContent = n > 0 ? '🔥 ' + n : '📅 Daily';
+    b.title = solved ? 'Today\'s puzzle is done — come back tomorrow' : 'Today\'s puzzle is waiting';
+    b.classList.toggle('pending', !solved);
+  }
+
+  addButtons(); badge();
+  document.addEventListener('click', () => setTimeout(badge, 300));
+  window.addEventListener('load', () => {
+    const h = location.hash || '';
+    const mt = /^#bot=(\d+)$/.exec(h);
+    if (mt && +mt[1] >= 1 && +mt[1] <= ZW.BOTS.length) { challengeBanner(+mt[1]); return; }
+    if (!h && /^https?:$/.test(location.protocol) && !ZW.store.get('welcomed', false)) welcome();
+  });
+  window.ZW_VIRAL = { challengeText, shareGame, badge };
 })();
 </script>
 </body>
