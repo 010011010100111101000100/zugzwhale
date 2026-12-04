@@ -3951,10 +3951,1788 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     outro: 'The trap only works if you play 4.Nxe5. Trade on d4 and you are comfortably better.'
   })));
 
-  const ORDER = ['The basics', 'How the game works', 'Check & checkmate', 'Special rules', 'Strategy', 'Tactics', 'Openings', 'Traps', 'Counters'];
+  const ORDER = ['The basics', 'How the game works', 'Check & checkmate', 'Checkmate patterns', 'Special rules', 'Strategy', 'Pawn structure', 'Tactics', 'Endgames', 'Openings', 'Traps', 'Counters'];
   window.ZW_LESSONS_MORE = LESSONS;
+  window.ZW_LESSON_KIT = { lineLesson, START };
   window.ZW_LESSON_ORDER = ORDER;
   void NAMES; void KNIGHT; void BISHOP; void QUEEN; void KING; void ROOK;
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess;
+  const { lineLesson, START } = window.ZW_LESSON_KIT;
+  const pieceOf = (pos, m) => pos.board[C.mFrom(m)] & 7;
+  const L = [];
+
+  L.push(lineLesson({
+    "id": "o3_giuoco",
+    "icon": "🏺",
+    "group": "Openings",
+    "title": "Giuoco Piano: the quiet plan",
+    "blurb": "The \"quiet game\": slow Italian build-up.",
+    "moves": "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3 h6 Nbd2",
+    "human": "w",
+    "intro": "You are White in the Giuoco Pianissimo, the modern main line of the Italian. Instead of rushing d4, you build a flexible position and wait.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Develop with an attack on e5.",
+      "5": "The bishop eyes the weak f7 square.",
+      "7": "Prepare d4 and give the bishop a retreat square on c2.",
+      "9": "Play d3 to support e4 and keep the position solid. It also frees the c1 bishop.",
+      "10": "Black solidly guards e5.",
+      "11": "Castle early. A safe king lets you play in the centre.",
+      "13": "The rook protects e4 and eyes the e-file.",
+      "15": "Retreat so black cannot chase the bishop with ...b5 and ...Na5 ideas without losing time.",
+      "16": "Black tucks the bishop away on the long diagonal.",
+      "17": "Ask the question first: stop ...Ng4 and ...Bg4 pins.",
+      "19": "Bring the last knight toward f1 and g3, or to c4 later."
+    },
+    "outro": "White has a flexible, risk-free position. Typical plans: Nf1-g3, a4, c3-c4 or d4 at the right moment. It is a slow manoeuvring fight."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_evansdecl",
+    "icon": "🧨",
+    "group": "Openings",
+    "title": "Evans Gambit: Bishop to b6",
+    "blurb": "What if Black does not take the pawn?",
+    "moves": "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bb6 a4 a6 Nc3 Nf6 d3 d6 Bg5",
+    "human": "w",
+    "intro": "You are White. In the Evans Gambit you offer the b-pawn. Here Black declines by retreating the bishop to b6, and you carry on with your plan.",
+    "notes": {
+      "7": "The Evans Gambit idea: if Black takes b4, you gain time with c3 and d4.",
+      "8": "Black declines and keeps an extra piece-safe square for the bishop.",
+      "9": "Now a4 threatens a5, trapping the bishop on b6 against your pawns.",
+      "10": "Black plays ...a6 to give the bishop a retreat.",
+      "11": "Develop naturally and keep control of d5 and e4.",
+      "13": "Play d3 to solidify the centre.",
+      "15": "Pin the knight and increase pressure on f6."
+    },
+    "outro": "Black avoided a pawn grab, so you are simply well developed. The queenside advance means you gained space with tempo."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_twoknights",
+    "icon": "🐴",
+    "group": "Openings",
+    "title": "Two Knights Defence: 4.Ng5",
+    "blurb": "Black plays Nf6 and invites sharp play.",
+    "moves": "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6 d4",
+    "human": "w",
+    "intro": "You are White. After 3...Nf6, the knight attack Ng5 is very sharp: you give a pawn back later to keep the initiative.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Develop and hit e5.",
+      "5": "Aim at f7.",
+      "7": "Attack f7 with two pieces.",
+      "8": "Black fights back in the centre. This is the only good reply.",
+      "9": "Take the pawn. Do not play Nxf7 straight away.",
+      "10": "Black attacks the bishop, offering a pawn for the bishop pair.",
+      "11": "Interpose with check so the bishop is not lost.",
+      "13": "Take the pawn back, giving black an open b-file.",
+      "15": "Retreat the bishop to safety and keep the pawn extra for now.",
+      "16": "Black drives the knight back.",
+      "17": "Retreat. The knight must return since Ng5 is under attack.",
+      "19": "Place the knight on a strong central post.",
+      "21": "Stop ...Bxe5 by challenging in the centre with d4. White has an extra pawn for nothing at the cost of tidy defence."
+    },
+    "outro": "White is a pawn up but Black has the bishop pair and open lines. Complex, but you can play for a solid advantage."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_ruyclosed",
+    "icon": "🇪🇸",
+    "group": "Openings",
+    "title": "Ruy Lopez: Breyer Variation",
+    "blurb": "The classic Closed Ruy with the Breyer defence.",
+    "moves": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7",
+    "human": "w",
+    "intro": "You are White in the Closed Ruy Lopez. You aim for a big centre while Black rerouts a knight.",
+    "notes": {
+      "5": "Put pressure on the defender of e5.",
+      "7": "Keep the bishop, retreat rather than exchange.",
+      "9": "Castle. If Black takes e4, you hit back with Re1.",
+      "11": "Defend e4 and prepare d4.",
+      "13": "Keep the bishop alive on its diagonal.",
+      "15": "Make room for the d4 pawn.",
+      "17": "Take away g4 from Black and give the king a flight square.",
+      "18": "The Breyer. The knight regroups to d7 to support e5 and c5 without blocking the c-pawn.",
+      "19": "Occupy the centre now. Your pieces are ready.",
+      "20": "Black completes the regrouping."
+    },
+    "outro": "You have a spatial plus. Typical plans: Nbd2, Bc2, a4 or d5 to cramp Black. Black counters with ...c5 or ...Bb7."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_berlin",
+    "icon": "🧱",
+    "group": "Openings",
+    "title": "Berlin Defence",
+    "blurb": "The Wall that held against world champions.",
+    "moves": "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5",
+    "human": "b",
+    "intro": "You are Black in the Berlin Defence. You allow a queen exchange but your position is very solid.",
+    "notes": {
+      "4": "Develop and counter-attack e4.",
+      "6": "Take the pawn. White gets compensation but nothing special.",
+      "7": "Break in the centre.",
+      "8": "Retreat the knight so it attacks the bishop.",
+      "10": "White gives up the bishop pair to damage your pawns.",
+      "11": "Take with the pawn so your queen can see down the d-file.",
+      "12": "Now the knight eyes e5.",
+      "14": "The knight goes to f5 to protect the queen from nothing but open lines: its key job is to defend d-file squares.",
+      "16": "Recapture with the king. Black has lost the right to castle but with queens gone the king is safe."
+    },
+    "outro": "The Berlin Wall: Black has a doubled c-pawn but the bishop pair. Draw-ish yet very safe, used by the best."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_ruyexch",
+    "icon": "⚖",
+    "group": "Openings",
+    "title": "Ruy Lopez: Exchange Variation",
+    "blurb": "Damage Black's pawns early and play for the endgame.",
+    "moves": "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O f6 d4 exd4 Nxd4 c5 Nb3 Qxd1 Rxd1",
+    "human": "w",
+    "intro": "You are White. In the Exchange Ruy you give up the bishop to double Black's pawns, and aim to win an endgame with your healthier pawn majority.",
+    "notes": {
+      "5": "The Ruy pin.",
+      "7": "Trade bishop for knight to wreck the pawn structure.",
+      "9": "Castle. Black cannot take e5 yet.",
+      "10": "Black defends e5 firmly.",
+      "11": "Open the centre while Black's king is stuck.",
+      "13": "The knight comes in with tempo on the c-pawn.",
+      "15": "Retreat so you can trade queens, since the extra healthy pawn matters in the endgame.",
+      "17": "Recapture. White has the better endgame because the kingside has 4 pawns against 3 for black."
+    },
+    "outro": "White has a healthy kingside pawn majority; Black has the bishop pair. Trade pieces and push the majority."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_marshall",
+    "icon": "💣",
+    "group": "Openings",
+    "title": "Marshall Attack",
+    "blurb": "Sacrifice a pawn for a ferocious attack.",
+    "moves": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5 Nxe5 Nxe5 Rxe5 c6 d3 Bd6 Re1 Qh4 g3 Qh3 Re4",
+    "human": "b",
+    "intro": "You are Black. You voluntarily give a pawn for an attack. This is a gambit and the idea is deliberately risky: White has an extra pawn.",
+    "notes": {
+      "14": "Castle and be ready for ...d5.",
+      "15": "White blocks with c3 to stop ...d5 hitting the bishop.",
+      "16": "The Marshall Attack! You open the centre at the cost of a pawn.",
+      "17": "Take back the pawn. Now e5 is attackable.",
+      "19": "White grabs the pawn. That is the gambit.",
+      "20": "The knight is traded and your pieces rush forward.",
+      "22": "Solidify c6 so the rook cannot attack from e5.",
+      "24": "Take aim at White's king. The bishop points at h2.",
+      "26": "The queen lands on h4 with a deadly attack against g3.",
+      "28": "Qh3 attacks. White's best response is to defend with Re4 and find precise moves."
+    },
+    "outro": "Black gets a great attack in return for the pawn; often it ends in a draw. Famous for being deeply analysed."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_scotch",
+    "icon": "🏴",
+    "group": "Openings",
+    "title": "Scotch Game",
+    "blurb": "Open the centre at once.",
+    "moves": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3 g6",
+    "human": "w",
+    "intro": "You are White. In the Scotch you break open the centre immediately, rather than preparing with c3.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Attack e5.",
+      "5": "The Scotch. Strike in the centre.",
+      "7": "Re-capture with the knight, which is placed centrally.",
+      "9": "Trade the knight, ruining Black's pawns.",
+      "11": "Kick the knight with tempo.",
+      "13": "Defend the e5 pawn by unpinning, and plan Nd2.",
+      "15": "Harass the knight and gain space.",
+      "17": "Cover the c4 pawn from capture."
+    },
+    "outro": "White has space in the centre, Black has the bishop pair and good development. A typical sharp but fair fight."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_petrovmain",
+    "icon": "🪞",
+    "group": "Openings",
+    "title": "Petrov: Classical main line",
+    "blurb": "The solid central counter.",
+    "moves": "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Bd6 O-O O-O c4 c6 Nc3 Nxc3 bxc3 Bg4",
+    "human": "b",
+    "intro": "You are Black. After the exchanges in the Petrov, you build a solid centre and develop all your pieces.",
+    "notes": {
+      "4": "Mirror White, attack the e-pawn.",
+      "6": "Throw the knight back before capturing.",
+      "8": "Now it is safe to take e4.",
+      "10": "Support the knight and lock the centre.",
+      "12": "Develop with a plan to castle, and the bishop attacks the white king side.",
+      "14": "Castle and be safe.",
+      "16": "Hold the d5 pawn.",
+      "18": "Trade the active knight and let White make a structural concession.",
+      "20": "Pin White's kingside knight."
+    },
+    "outro": "Equal and safe. Plans: ...Re8, ...Nd7 and ...f5 for Black, while White uses the c4 pawn to pressure the centre."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_philidor",
+    "icon": "🦅",
+    "group": "Openings",
+    "title": "Philidor Defence",
+    "blurb": "Hold e5 with the d-pawn.",
+    "moves": "e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O a4 c6",
+    "human": "b",
+    "intro": "You are Black. The Philidor is solid: you defend the e5 pawn with ...d6 and keep your pieces flexible.",
+    "notes": {
+      "4": "Defend e5 solidly with a pawn.",
+      "6": "Hit e4 at once.",
+      "8": "Develop without blocking the c-pawn. It also keeps e5 protected.",
+      "10": "Prepare castling.",
+      "12": "Castle.",
+      "14": "Prepare ...exd4 and ...Qc7. This is the Hanham setup."
+    },
+    "outro": "A solid but slightly cramped position. Black fights back with ...exd4 and ...Nc5 ideas."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_vienna",
+    "icon": "🎻",
+    "group": "Openings",
+    "title": "Vienna Gambit",
+    "blurb": "Nc3 then f4 for a quick central break.",
+    "moves": "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3 f5",
+    "human": "w",
+    "intro": "You are White in the Vienna Gambit. You open the f-file for an attack and fight in the centre.",
+    "notes": {
+      "3": "The Vienna. Prepare f4 without blocking d2.",
+      "5": "The Vienna Gambit. You offer a pawn to open the f-file.",
+      "6": "Black counters in the centre. The best reply.",
+      "7": "Take the pawn. White gets open lines.",
+      "8": "Black recaptures in the centre.",
+      "9": "Develop and protect e5 pawn.",
+      "11": "Hit the e4 knight and the centre.",
+      "13": "Hit the knight and fight for the centre."
+    },
+    "outro": "Equal-ish and double-edged. White plays for quick development and the open f-file."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_bishops",
+    "icon": "🕊",
+    "group": "Openings",
+    "title": "Bishop's Opening",
+    "blurb": "A flexible Bc4 without Nf3.",
+    "moves": "e4 e5 Bc4 Nf6 d3 c6 Nf3 d5 Bb3 Bd6 O-O O-O",
+    "human": "w",
+    "intro": "You are White. The Bishop's Opening gets the bishop out early and keeps options open.",
+    "notes": {
+      "3": "Place the bishop on its best diagonal.",
+      "5": "Support e4 and open the c1 bishop.",
+      "7": "Develop, attack e5.",
+      "9": "Keep the bishop away from ...d5 attacks.",
+      "11": "Castle to safety."
+    },
+    "outro": "The position is fully equal and flexible. Play Nbd2 and c3 and aim for d4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_kga",
+    "icon": "⚔",
+    "group": "Openings",
+    "title": "King's Gambit Accepted",
+    "blurb": "The romantic opening.",
+    "moves": "e4 e5 f4 exf4 Nf3 d5 exd5 Nf6 Bb5+ c6 dxc6 Nxc6 d4 Bd6 O-O O-O",
+    "human": "w",
+    "intro": "You are White. In the King's Gambit you offer the f-pawn to open the f-file and control the centre.",
+    "notes": {
+      "3": "Offer a pawn! You aim for quick development.",
+      "4": "Black accepts the gambit pawn.",
+      "5": "Develop and stop ...g5.",
+      "6": "The Modern Defence: fight for the centre.",
+      "7": "Take the pawn.",
+      "8": "Develop with tempo.",
+      "9": "Pin the knight with check.",
+      "10": "Block the check.",
+      "11": "Recapture to open lines.",
+      "12": "Develop with a threat.",
+      "13": "Take the centre.",
+      "15": "Castle. Black has a pawn but must catch up."
+    },
+    "outro": "This is a gambit. White may be a pawn down but has good compensation and active play."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_kgd",
+    "icon": "🛡",
+    "group": "Openings",
+    "title": "King's Gambit: Falkbeer Counter",
+    "blurb": "Counter-attack against the King's Gambit.",
+    "moves": "e4 e5 f4 d5 exd5 e4 d3 Nf6 dxe4 Nxe4 Nf3 Bc5 Qe2 Bf5",
+    "human": "b",
+    "intro": "You are Black. The Falkbeer Countergambit meets the gambit by striking in the centre straight away.",
+    "notes": {
+      "4": "The Falkbeer. Counter-attack at once.",
+      "6": "Push the pawn to gain space and cramp White.",
+      "8": "Develop with tempo.",
+      "10": "Take back the pawn. Your pieces are active.",
+      "12": "Aim at f2.",
+      "14": "Develop the bishop with tempo and keep the knight defended."
+    },
+    "outro": "Black has a strong initiative and good piece activity; White needs precise play."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_danish",
+    "icon": "🇩🇰",
+    "group": "Openings",
+    "title": "Danish Gambit",
+    "blurb": "Give pawns for rapid development.",
+    "moves": "e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 d5 Bxd5 Nf6 Bxf7+ Kxf7 Qxd8 Bb4+ Qd2 Bxd2+ Nxd2",
+    "human": "w",
+    "intro": "You are White. In the Danish Gambit you give two pawns for a huge lead in development and attacking bishops.",
+    "notes": {
+      "3": "Strike in the centre.",
+      "4": "Black accepts the pawn.",
+      "5": "Offer a second pawn, for more open lines.",
+      "7": "The bishop points at f7.",
+      "8": "Black grabs the second pawn.",
+      "9": "Recapture. Your bishops are menacing.",
+      "10": "Black hits the centre.",
+      "11": "Take the pawn.",
+      "12": "Black attacks the bishop.",
+      "13": "Take f7 with check.",
+      "14": "Take the bishop.",
+      "15": "Win the queen!",
+      "16": "Black checks and wins back the queen.",
+      "17": "Block.",
+      "19": "Recapture. The endgame is balanced, pieces are level."
+    },
+    "outro": "White gets rapid play and fair results. Be careful: this is a risky gambit if Black returns the pawns accurately."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_najdorf",
+    "icon": "🏆",
+    "group": "Openings",
+    "title": "Najdorf Sicilian",
+    "blurb": "Fischer and Kasparov's weapon.",
+    "moves": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O Nbd7",
+    "human": "b",
+    "intro": "You are Black in the Najdorf. The ...a6 move is flexible: it prevents Nb5 and prepares ...b5.",
+    "notes": {
+      "2": "Fight for the centre from the side.",
+      "4": "Prepare to challenge d4.",
+      "6": "Trade a wing pawn for a centre pawn.",
+      "8": "Attack e4.",
+      "10": "The Najdorf move. Controls b5 and prepares queenside expansion.",
+      "12": "Take central space and kick the knight.",
+      "14": "Develop with eyes on the c4 pawn square and d5.",
+      "16": "Develop and prepare to castle.",
+      "18": "Castle. White has castled queenside, so a race begins.",
+      "20": "Develop the knight."
+    },
+    "outro": "Black has a solid centre and counterplay on the queenside with ...b5 and ...Rc8, while White attacks the king."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_dragon",
+    "icon": "🐉",
+    "group": "Openings",
+    "title": "Dragon Sicilian",
+    "blurb": "A fianchettoed bishop on a hot diagonal.",
+    "moves": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O Rc8 Bb3 Ne5",
+    "human": "b",
+    "intro": "You are Black in the Dragon. The bishop on g7 fires down the long diagonal.",
+    "notes": {
+      "2": "Fight for d4.",
+      "4": "Prepare to challenge d4.",
+      "6": "Exchange a flank pawn for the centre pawn.",
+      "8": "Attack e4.",
+      "10": "The Dragon. Fianchetto the bishop.",
+      "12": "Place the bishop on the long diagonal.",
+      "14": "Castle.",
+      "16": "Develop and pressure d4.",
+      "18": "Connect the rooks and prepare ...Rc8.",
+      "20": "Open the c-file to attack the c3 knight.",
+      "22": "The knight aims at c4 and the f3 pawn. Race: White attacks on the kingside, Black on the c-file."
+    },
+    "outro": "The Yugoslav Attack is a mutual race: White throws pawns at your king; you attack with ...Rxc3 sacrifices. Learn the theory deeply."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_sicclassical",
+    "icon": "🏛",
+    "group": "Openings",
+    "title": "Sicilian: Richter-Rauzer",
+    "blurb": "Pin the knight and fight for d4.",
+    "moves": "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 d6 Bg5 e6 Qd2 a6 O-O-O Bd7 f4 Be7 Nf3 b5 Bxf6 Bxf6",
+    "human": "b",
+    "intro": "You are Black. After the Classical Sicilian, the pin Bg5 starts the Richter-Rauzer.",
+    "notes": {
+      "2": "Fight for d4.",
+      "4": "Develop.",
+      "6": "Trade the c-pawn.",
+      "8": "Hit e4.",
+      "10": "Support the centre.",
+      "12": "Solid, opens the bishop.",
+      "14": "Prepare queenside expansion.",
+      "16": "Develop and be ready to castle.",
+      "18": "Prepare to castle.",
+      "20": "Start the queenside pawn storm.",
+      "22": "Recapture with the bishop. You have kept your structure."
+    },
+    "outro": "Black has a solid position with a flexible pawn storm on the queenside and is safe in the centre."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_scheveningen",
+    "icon": "🌊",
+    "group": "Openings",
+    "title": "Scheveningen Sicilian",
+    "blurb": "A flexible pawn wall on d6 and e6.",
+    "moves": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6 Be2 Be7 O-O O-O f4 Nc6 Be3 Bd7",
+    "human": "b",
+    "intro": "You are Black. The Scheveningen keeps the pawns on d6 and e6 and waits for White to commit.",
+    "notes": {
+      "2": "Fight for the centre.",
+      "4": "Prepare to challenge d4.",
+      "6": "Exchange a flank pawn for a centre pawn.",
+      "8": "Hit the e4 pawn.",
+      "10": "The pawns d6 and e6 make a small centre fortress.",
+      "12": "Develop the bishop and prepare castling.",
+      "14": "Castle first.",
+      "16": "Develop the knight.",
+      "18": "Develop and connect."
+    },
+    "outro": "A solid structure for Black; White usually attacks on the kingside, Black responds with ...a6, ...Qc7 and ...e5 or ...b5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_sveshnikov",
+    "icon": "🦬",
+    "group": "Openings",
+    "title": "Sveshnikov Sicilian",
+    "blurb": "Accept a hole on d5 for active play.",
+    "moves": "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6 c3 O-O",
+    "human": "b",
+    "intro": "You are Black. In the Sveshnikov you play ...e5 and accept the weakness on d5 for activity.",
+    "notes": {
+      "4": "Develop.",
+      "6": "Trade a flank pawn.",
+      "8": "Hit e4.",
+      "10": "The Sveshnikov: gain space and kick the knight.",
+      "12": "Control d5 and open the bishop.",
+      "14": "Prepare queenside expansion.",
+      "16": "Gain space.",
+      "18": "Develop with tempo.",
+      "20": "Trade the pinning bishop.",
+      "22": "Castle. Black's pieces are active, with ...f5 coming."
+    },
+    "outro": "Black gets the bishop pair and active play against a strong knight on d5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_taimanov",
+    "icon": "🌿",
+    "group": "Openings",
+    "title": "Taimanov Sicilian",
+    "blurb": "Flexible and tricky.",
+    "moves": "e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6 Qd2 Nf6 O-O-O Bb4",
+    "human": "b",
+    "intro": "You are Black. The Taimanov plays ...e6 and ...Nc6 and keeps your options open.",
+    "notes": {
+      "2": "Fight for d4.",
+      "4": "A flexible move; you keep ...d5 or ...d6 open.",
+      "6": "Trade a wing pawn for the centre.",
+      "8": "Add pressure on d4.",
+      "10": "Pressure the knight and prepare ...Nf6 and ...Bb4.",
+      "12": "Prevent Nb5, prepare ...b5.",
+      "14": "Develop with tempo.",
+      "16": "Pin the knight and prepare to strike in the centre."
+    },
+    "outro": "Black stays flexible and solid. Typical ideas: ...Nxd4, ...Ba5, ...b5, and ...d5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_alapin",
+    "icon": "🏹",
+    "group": "Openings",
+    "title": "Alapin Sicilian",
+    "blurb": "Meet 2.c3 by hitting e4.",
+    "moves": "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4 Nb6 Bb5 dxe5 Nxe5 Bd7",
+    "human": "b",
+    "intro": "You are Black. White plays 2.c3 to build a big centre. You hit it right away.",
+    "notes": {
+      "2": "Fight for the centre.",
+      "4": "Counter-attack on e4.",
+      "6": "Place the knight in the centre.",
+      "8": "Trade the c-pawn for the centre pawn.",
+      "10": "Develop and pressure d4.",
+      "12": "Break the pawn chain.",
+      "14": "Chase the bishop.",
+      "16": "Trade pawns, free your position.",
+      "18": "Develop with tempo."
+    },
+    "outro": "Black has solid equality; the pawn structure is open and you have good piece play."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_grandprix",
+    "icon": "🏎",
+    "group": "Openings",
+    "title": "Grand Prix Attack",
+    "blurb": "Attack on the kingside against the Sicilian.",
+    "moves": "e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7 Bb5 Nd4 O-O Nxb5 Nxb5 d6 c3 a6 Na3",
+    "human": "w",
+    "intro": "You are White. In the Grand Prix you play f4 and Nf3 and aim an attack at Black's king.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Develop, keep the d-pawn free.",
+      "5": "The Grand Prix. Prepare an attack.",
+      "7": "Develop.",
+      "9": "Pin the knight.",
+      "11": "Castle! You are ahead in development.",
+      "13": "Recapture, with tempo to c7.",
+      "15": "Support the knight and plan d4.",
+      "17": "Reroute the knight to c4 or d4."
+    },
+    "outro": "White gets space and a kingside initiative with f5 ideas."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_smithmorra",
+    "icon": "🎲",
+    "group": "Openings",
+    "title": "Smith-Morra Gambit",
+    "blurb": "Give a pawn for fast development.",
+    "moves": "e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 d6 Bc4 e6 O-O Nf6 Qe2 Be7 Rd1 e5",
+    "human": "w",
+    "intro": "You are White. The Smith-Morra is a gambit: you give a pawn for a lead in development and open lines. It is a genuine pawn sacrifice.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Strike in the centre.",
+      "5": "Offer a pawn. You get open files and rapid development.",
+      "7": "Recapture with a developing move.",
+      "9": "Develop and keep the attack.",
+      "11": "Develop with tempo toward f7.",
+      "13": "Castle. The rooks join in.",
+      "15": "Support the centre.",
+      "17": "Place the rook on the d-file, aim at d6."
+    },
+    "outro": "You have good compensation for a pawn. Play Bf4, Rad1 and e5 breaks. Black must be careful with the queenside."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_closedsic",
+    "icon": "🧊",
+    "group": "Openings",
+    "title": "Closed Sicilian",
+    "blurb": "Calm development against the Sicilian.",
+    "moves": "e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6 f4 e6 Nf3 Nge7 O-O O-O",
+    "human": "w",
+    "intro": "You are White in the Closed Sicilian. You avoid opening the centre and plan to attack on the kingside.",
+    "notes": {
+      "3": "Avoid the open lines; develop the knight.",
+      "5": "Fianchetto the bishop.",
+      "7": "Place the bishop on the long diagonal.",
+      "9": "Control e4 and the centre.",
+      "11": "Gain space on the kingside.",
+      "13": "Develop and stay flexible.",
+      "15": "Castle. Plan Be3, Qd2 and f5."
+    },
+    "outro": "A positional plan with a kingside attack. Typical plans: f5, Be3, Qd2, Rb1 and b4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_winawer",
+    "icon": "🧲",
+    "group": "Openings",
+    "title": "French: Winawer",
+    "blurb": "Sharp pin, doubled pawns.",
+    "moves": "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Qg4 Qc7 Qxg7 Rg8 Qxh7 cxd4 Ne2 Nbc6",
+    "human": "b",
+    "intro": "You are Black. The Winawer pins the knight and is very double-edged.",
+    "notes": {
+      "2": "Prepare to challenge the centre.",
+      "4": "Strike at e4.",
+      "6": "The Winawer pin.",
+      "8": "Hit the centre, undermine d4.",
+      "10": "Take the knight, doubling White's pawns.",
+      "12": "Develop with a plan of ...Qa5.",
+      "14": "Defend g7 and attack e5.",
+      "16": "White grabs a pawn: gambit style.",
+      "18": "Black goes for the rook trade.",
+      "20": "Develop with a central strike."
+    },
+    "outro": "Black has a pawn lost but a great pawn structure and a lead in development."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_frenchadv",
+    "icon": "⛰",
+    "group": "Openings",
+    "title": "French: Advance Variation",
+    "blurb": "Fight against White's pawn on e5.",
+    "moves": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 c4 Nbd2 Na5 g3",
+    "human": "b",
+    "intro": "You are Black. After 3.e5, White has space but you hit the d4 base.",
+    "notes": {
+      "2": "Prepare to challenge e4.",
+      "4": "Strike at the centre.",
+      "6": "The key move: attack the base of the pawn chain d4.",
+      "8": "Pile up on d4.",
+      "10": "The queen hits d4 and b2.",
+      "12": "Prevent b4 and gain space.",
+      "14": "Prepare ...b5 and hold b3."
+    },
+    "outro": "Black has queenside play with ...b5 and ...a5, while White tries f4 or g4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_frenchexch",
+    "icon": "🔄",
+    "group": "Openings",
+    "title": "French: Exchange Variation",
+    "blurb": "A simple, safe approach.",
+    "moves": "e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O Bg5 Bg4 Nbd2 Nbd7 c3 c6 Qc2 Qc7",
+    "human": "w",
+    "intro": "You are White. The Exchange French is solid, though many players find it drawish.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Take the centre.",
+      "5": "Resolve the tension.",
+      "7": "Develop naturally.",
+      "9": "Place the bishop on a good diagonal.",
+      "11": "Castle.",
+      "13": "Pin the knight.",
+      "15": "Complete development.",
+      "17": "Support the centre.",
+      "19": "Plan Rae1 or Rfe1."
+    },
+    "outro": "The position is symmetrical. Use the e-file and aim for a small plus."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_frenchtarrasch",
+    "icon": "📐",
+    "group": "Openings",
+    "title": "French: Tarrasch",
+    "blurb": "Meet 3.Nd2 and fight the e5 pawn.",
+    "moves": "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6 exf6 Nxf6 Nf3 Bd6 O-O O-O",
+    "human": "b",
+    "intro": "You are Black. The Tarrasch avoids the Winawer pin, and you can fight for freedom.",
+    "notes": {
+      "2": "Prepare ...d5.",
+      "4": "Challenge e4.",
+      "6": "Develop, hit e5.",
+      "8": "Retreat and prepare to undermine e5.",
+      "10": "Strike at the centre.",
+      "12": "Develop and put pressure on d4.",
+      "14": "Trade pawns and open lines.",
+      "16": "Undermine the e5 pawn.",
+      "18": "Recapture with a developing move.",
+      "20": "Develop the bishop.",
+      "22": "Castle. Black is perfectly equal."
+    },
+    "outro": "The play revolves around the d4 and e5 pawns. Black gets freedom."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_frenchclassical",
+    "icon": "🥐",
+    "group": "Openings",
+    "title": "French: Classical",
+    "blurb": "The main line with Bg5.",
+    "moves": "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5 Qd2 Nc6",
+    "human": "w",
+    "intro": "You are White. In the Classical French you pin the knight and play for a kingside space advantage.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Take the centre.",
+      "5": "Develop and defend e4.",
+      "7": "Pin the knight and prepare e5.",
+      "9": "Gain space; the knight must move.",
+      "11": "Trade off Black's good bishop.",
+      "13": "Support the e5 pawn.",
+      "15": "Develop.",
+      "17": "Defend the queen side."
+    },
+    "outro": "White has a space advantage. Black will counter-attack with ...f6 or ...c5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_caroclassical",
+    "icon": "🏰",
+    "group": "Openings",
+    "title": "Caro-Kann: Classical",
+    "blurb": "Solid with a free bishop.",
+    "moves": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6 Bd2 Ngf6 O-O-O Be7",
+    "human": "b",
+    "intro": "You are Black. In the Classical, you develop the light-squared bishop before locking it in.",
+    "notes": {
+      "2": "Prepare ...d5.",
+      "4": "Challenge the centre.",
+      "6": "Take the pawn, opening the position.",
+      "8": "Develop the bishop outside the pawn chain.",
+      "10": "Retreat to a safe place.",
+      "12": "Stop h5 harassment.",
+      "14": "Support the kingside.",
+      "16": "Keep the bishop alive.",
+      "18": "Trade the active bishop.",
+      "20": "Solid, opens the c8 diagonal for... the dark bishop.",
+      "22": "Develop the knight.",
+      "24": "Develop."
+    },
+    "outro": "Black is solid and equal. White castles queenside; you play ...c5 and keep a solid structure."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_caroadv",
+    "icon": "🪖",
+    "group": "Openings",
+    "title": "Caro-Kann: Advance",
+    "blurb": "Meet 3.e5 with Bf5.",
+    "moves": "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Nc6",
+    "human": "b",
+    "intro": "You are Black. After the Advance, you develop your bishop before playing ...e6.",
+    "notes": {
+      "2": "Prepare ...d5.",
+      "4": "Challenge e4.",
+      "6": "Develop the bishop outside the pawn chain.",
+      "8": "Solid, supports d5.",
+      "10": "Undermine White's centre.",
+      "12": "Open the position.",
+      "14": "Develop with pressure on d4."
+    },
+    "outro": "Black has a strong structure and no bad bishop; equalise with ...Nge7 and ...Nxd4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_caroexch",
+    "icon": "♻",
+    "group": "Openings",
+    "title": "Caro-Kann: Exchange",
+    "blurb": "Simple structure, easy plans.",
+    "moves": "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6 Ngf3 Bd6 Bxd6 Qxd6",
+    "human": "w",
+    "intro": "You are White. In the Exchange Caro-Kann, the structure is symmetrical but you have the move.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Take the centre.",
+      "5": "Open the position.",
+      "7": "Develop with a good bishop.",
+      "9": "Support d4.",
+      "11": "Develop the bishop outside the pawn chain.",
+      "13": "Pressure b7.",
+      "15": "Defend the knight and develop.",
+      "17": "Develop.",
+      "19": "Trade bishops. Plan minority attack with b4-b5."
+    },
+    "outro": "The minority attack on the queenside is the plan."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_panov",
+    "icon": "🦁",
+    "group": "Openings",
+    "title": "Caro-Kann: Panov Attack",
+    "blurb": "Open lines against the Caro-Kann.",
+    "moves": "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6 O-O O-O",
+    "human": "w",
+    "intro": "You are White. The Panov Attack creates an isolated pawn for Black and gives you active pieces.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Take the centre.",
+      "5": "Open the position.",
+      "7": "The Panov. Attack the d5 pawn.",
+      "9": "Develop and hit d5.",
+      "11": "Develop.",
+      "13": "Trade pawns to produce an isolated pawn.",
+      "15": "Develop with pressure on the d5 knight.",
+      "17": "Castle. Black has an isolated d-pawn."
+    },
+    "outro": "Typical isolated-queen-pawn middlegame. Plan Qe2, Rd1 and aim at the d5 pawn."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_scandiqd6",
+    "icon": "👸",
+    "group": "Openings",
+    "title": "Scandinavian: Qd6",
+    "blurb": "The queen retreats to d6.",
+    "moves": "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 a6 g3 Nc6",
+    "human": "b",
+    "intro": "You are Black. You trade a pawn for the centre, then retreat the queen to d6.",
+    "notes": {
+      "2": "Challenge White's centre pawn.",
+      "4": "Recapture with the queen.",
+      "6": "Retreat to a safe square away from tempo.",
+      "8": "Develop and attack the centre.",
+      "10": "Prepare ...b5 and cover b5.",
+      "12": "Develop and pressure d4."
+    },
+    "outro": "A safe line where the queen is not exposed. Black is solid and slightly passive."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_pirc",
+    "icon": "🪶",
+    "group": "Openings",
+    "title": "Pirc Defence",
+    "blurb": "Fianchetto and counter-strike.",
+    "moves": "e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O c6 a4 Nbd7",
+    "human": "b",
+    "intro": "You are Black. In the Pirc you let White build a centre and then attack it.",
+    "notes": {
+      "2": "Prepare ...Nf6 and ...g6.",
+      "4": "Attack e4.",
+      "6": "Fianchetto the bishop.",
+      "8": "Place the bishop on the long diagonal.",
+      "10": "Castle.",
+      "12": "Prepare ...Qc7 and ...e5.",
+      "14": "Develop and prepare ...e5."
+    },
+    "outro": "White has more space, but you will counter with ...e5 or ...c5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_modern",
+    "icon": "🔭",
+    "group": "Openings",
+    "title": "Modern Defence",
+    "blurb": "Hypermodern: attack the centre from afar.",
+    "moves": "e4 g6 d4 Bg7 Nc3 d6 Be3 a6 Qd2 b5 f3 Nd7",
+    "human": "b",
+    "intro": "You are Black. The Modern Defence delays ...Nf6 and keeps many options.",
+    "notes": {
+      "2": "Prepare to fianchetto.",
+      "4": "Place the bishop on the long diagonal.",
+      "6": "Control e5.",
+      "8": "Prevent Nb5 and prepare ...b5.",
+      "10": "Gain queenside space.",
+      "12": "Develop and prepare ...c5 or ...e5."
+    },
+    "outro": "A flexible set-up. You will challenge the white centre with ...c5 or ...e5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_alekhine",
+    "icon": "🦢",
+    "group": "Openings",
+    "title": "Alekhine Defence",
+    "blurb": "Lure the pawns forward.",
+    "moves": "e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O Be7 h3 Bh5 c4 Nb6 Nc3 O-O Be3 d5",
+    "human": "b",
+    "intro": "You are Black. In the Alekhine you invite White to advance and then undermine his centre.",
+    "notes": {
+      "2": "Attack e4.",
+      "4": "Hit the pawn and develop with tempo.",
+      "6": "Challenge the e5 pawn.",
+      "8": "Pin the knight.",
+      "10": "Solid.",
+      "12": "Develop the bishop.",
+      "14": "Keep the bishop.",
+      "16": "Chase the bishop.",
+      "18": "Develop and castle.",
+      "20": "Strike at the centre."
+    },
+    "outro": "White has a large space advantage but your pieces are active and the centre is a target."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_qgdortho",
+    "icon": "🏯",
+    "group": "Openings",
+    "title": "QGD: Orthodox Defence",
+    "blurb": "The traditional defence.",
+    "moves": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1 c6 Bd3 dxc4 Bxc4 Nd5 Bxe7 Qxe7 O-O Nxc3 Rxc3 e5",
+    "human": "b",
+    "intro": "You are Black. The Orthodox QGD is a very solid defence; you free your game with ...e5.",
+    "notes": {
+      "2": "Hold the centre.",
+      "4": "Maintain the d5 pawn.",
+      "6": "Develop.",
+      "8": "Develop and break the pin.",
+      "10": "Castle to safety.",
+      "12": "Develop and support e5.",
+      "14": "Support the centre with a pawn.",
+      "16": "Release the tension at the right time.",
+      "18": "Free the game.",
+      "20": "Trade pieces.",
+      "22": "Recapture.",
+      "24": "Now break in the centre."
+    },
+    "outro": "Black has freed the position and is equal. Use ...e5 or ...c5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_qgdexch",
+    "icon": "🧮",
+    "group": "Openings",
+    "title": "QGD: Exchange Variation",
+    "blurb": "The Carlsbad structure.",
+    "moves": "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nge2 Re8 O-O Nf8",
+    "human": "w",
+    "intro": "You are White. The Exchange QGD gives you the minority attack and clear plans.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Fight for the centre.",
+      "5": "Develop.",
+      "7": "Resolve the tension; Black gets a stable pawn structure.",
+      "9": "Pin the knight.",
+      "11": "Support the centre.",
+      "13": "Develop the bishop.",
+      "15": "Prepare Nge2, Rab1.",
+      "17": "Plan the minority attack.",
+      "19": "Castle. You can play b4-b5 or e4 breaks."
+    },
+    "outro": "This is the Carlsbad structure: plan a minority attack with b4-b5 to damage Black's queenside."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_qga",
+    "icon": "🎁",
+    "group": "Openings",
+    "title": "Queen's Gambit Accepted",
+    "blurb": "Take the pawn, give it back.",
+    "moves": "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6 Qe2 b5 Bb3 Bb7 Rd1 Nbd7",
+    "human": "w",
+    "intro": "You are White. In the QGA, Black takes the gambit pawn; you regain it with ease.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "The Queen's Gambit.",
+      "5": "Develop and attack d4.",
+      "7": "Prepare to retake the pawn.",
+      "9": "Regain the pawn with a good bishop.",
+      "11": "Castle; keep options.",
+      "13": "Prepare the rook to d1.",
+      "15": "Keep the bishop alive.",
+      "17": "Pressure the d-file."
+    },
+    "outro": "Normal development with a slight lead; plan e4 or dxc5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_semislav",
+    "icon": "📚",
+    "group": "Openings",
+    "title": "Semi-Slav: Meran",
+    "blurb": "The sharp Semi-Slav.",
+    "moves": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3 a6 e4 c5",
+    "human": "b",
+    "intro": "You are Black. You build a robust pawn structure and strike at the centre with ...c5.",
+    "notes": {
+      "2": "Challenge the centre.",
+      "4": "Support d5.",
+      "6": "Develop.",
+      "8": "Reinforce d5.",
+      "10": "Develop.",
+      "12": "Take the pawn and prepare ...b5.",
+      "14": "Gain space on the queenside.",
+      "16": "Prepare ...c5.",
+      "18": "Hit the centre."
+    },
+    "outro": "Tactical and deeply analysed. Black counters on the queenside."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_londonqb6",
+    "icon": "🌉",
+    "group": "Openings",
+    "title": "London System: bishop first",
+    "blurb": "Bf4 before e3.",
+    "moves": "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6 Bg3 O-O Nbd2 c5 c3 Nc6 Bd3 b6",
+    "human": "w",
+    "intro": "You are White. In the London, you develop the dark bishop first, then play e3 and build a flexible set-up.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Develop the bishop before ...e6 blocks it.",
+      "5": "Support the centre; the bishop is safe.",
+      "7": "Develop.",
+      "9": "Trade the bishop for the knight to keep your pieces alive.",
+      "11": "Develop and keep it flexible.",
+      "13": "Support the centre.",
+      "15": "Develop the bishop."
+    },
+    "outro": "A solid structure. Plan Qe2, Ne5 and a kingside attack."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_colle",
+    "icon": "🧱",
+    "group": "Openings",
+    "title": "Colle System",
+    "blurb": "A reliable plan with e3 and Bd3.",
+    "moves": "d4 d5 Nf3 Nf6 e3 e6 Bd3 c5 b3 Nc6 O-O Bd6 Bb2 O-O Nbd2 b6",
+    "human": "w",
+    "intro": "You are White. The Colle gives you a simple plan: build a pawn on e4.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Develop.",
+      "5": "Open the c1 bishop.",
+      "7": "Aim at the kingside.",
+      "9": "Prepare to develop the bishop to b2.",
+      "11": "Castle.",
+      "13": "Develop the bishop on a long diagonal.",
+      "15": "Plan Ne5 and f4 or e4 break."
+    },
+    "outro": "The key plan is Nbd2 and e4. Black must neutralise this break."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_catalan",
+    "icon": "🏝",
+    "group": "Openings",
+    "title": "Catalan Opening",
+    "blurb": "A fianchettoed bishop pressures the long diagonal.",
+    "moves": "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 Qxc4 b5 Qc2 Bb7",
+    "human": "w",
+    "intro": "You are White. In the Catalan, your bishop on g2 pressures the long diagonal and Black's queenside.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Gain space in the centre.",
+      "5": "Fianchetto the bishop.",
+      "7": "Pressure d5 and the b7 pawn.",
+      "9": "Develop.",
+      "11": "Castle.",
+      "13": "Regain the pawn.",
+      "15": "Take the pawn back.",
+      "17": "Keep the queen safe."
+    },
+    "outro": "Black has a solid position. White keeps a long-term initiative."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_kidfian",
+    "icon": "🏝",
+    "group": "Openings",
+    "title": "King's Indian: Fianchetto",
+    "blurb": "The quiet system against the KID.",
+    "moves": "d4 Nf6 c4 g6 g3 Bg7 Bg2 O-O Nc3 d6 Nf3 Nbd7 O-O e5 e4 c6 h3 Qb6",
+    "human": "w",
+    "intro": "You are White. You play the Fianchetto Variation which is solid and positional.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "Gain space.",
+      "5": "Develop the bishop.",
+      "7": "Place the bishop on the diagonal.",
+      "9": "Develop.",
+      "11": "Develop.",
+      "13": "Castle.",
+      "15": "Take central space.",
+      "17": "Prevent ...Ng4."
+    },
+    "outro": "White has a small space plus. Plan Re1, Be3 and Qc2."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_kidclass",
+    "icon": "👑",
+    "group": "Openings",
+    "title": "King's Indian: Mar del Plata",
+    "blurb": "The famous attack on the kingside.",
+    "moves": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7 Be3 f5",
+    "human": "b",
+    "intro": "You are Black. After White locks the centre with d5, you attack on the kingside with ...f5.",
+    "notes": {
+      "2": "Prepare to fianchetto.",
+      "4": "Develop the bishop.",
+      "6": "Pressure d4 from afar.",
+      "8": "Control e5.",
+      "10": "Castle.",
+      "12": "Challenge the centre.",
+      "14": "Pressure d4.",
+      "16": "Retreat the knight to prepare ...f5.",
+      "18": "Reroute the knight.",
+      "20": "Prepare ...f5."
+    },
+    "outro": "White attacks on the queenside with c5, Black on the kingside with ...f5. A pawn race!"
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_kidsamisch",
+    "icon": "🧪",
+    "group": "Openings",
+    "title": "King's Indian: Samisch",
+    "blurb": "Meet f3 with ...c5 or ...e5.",
+    "moves": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 e5 d5 Nh5 Qd2 f5 O-O-O Na6",
+    "human": "b",
+    "intro": "You are Black. White plays f3 to support e4.",
+    "notes": {
+      "2": "Prepare to fianchetto.",
+      "4": "Develop the bishop.",
+      "6": "Pressure d4.",
+      "8": "Control e5.",
+      "10": "Castle.",
+      "12": "Challenge the centre.",
+      "14": "Prepare ...f5.",
+      "16": "Prepare the pawn storm.",
+      "18": "Develop the knight."
+    },
+    "outro": "White attacks with g4 and h4; Black counter-attacks on the kingside with ...f5 and ...Nf4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_grunfeld",
+    "icon": "⚡",
+    "group": "Openings",
+    "title": "Grünfeld Defence",
+    "blurb": "Allow a big centre then attack it.",
+    "moves": "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4 cxd4 Qa5+",
+    "human": "b",
+    "intro": "You are Black. In the Grünfeld you let White build a big centre and attack it with pieces.",
+    "notes": {
+      "2": "Prepare to fianchetto.",
+      "4": "Develop.",
+      "6": "Challenge the centre immediately.",
+      "8": "Capture to open the centre.",
+      "10": "Trade the knight to reduce White's control.",
+      "12": "Place the bishop on the long diagonal, aiming at c3.",
+      "14": "Strike at d4.",
+      "16": "Castle.",
+      "18": "Take.",
+      "20": "Check and attack the c3 pawn."
+    },
+    "outro": "Black pressures d4 from many angles. White's big centre is a target."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_nimzo",
+    "icon": "🦌",
+    "group": "Openings",
+    "title": "Nimzo-Indian Defence",
+    "blurb": "Pin the knight and fight for e4.",
+    "moves": "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7",
+    "human": "b",
+    "intro": "You are Black. The Nimzo-Indian pins the c3 knight to prevent White's e4.",
+    "notes": {
+      "2": "Prepare ...d5 or ...Bb4.",
+      "4": "Hold the centre.",
+      "6": "Pin the knight.",
+      "8": "Castle.",
+      "10": "Fight for the centre.",
+      "12": "Increase the pressure.",
+      "14": "Develop.",
+      "16": "Trade the bishop for the knight.",
+      "18": "Take the pawn.",
+      "20": "Develop the queen with pressure on c3."
+    },
+    "outro": "Black has weakened White's pawns (doubled c-pawns), White has the bishop pair."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_qindian",
+    "icon": "🌙",
+    "group": "Openings",
+    "title": "Queen's Indian Defence",
+    "blurb": "Control e4 with a fianchetto.",
+    "moves": "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ Bd2 Be7 Bg2 c6 Bc3 d5",
+    "human": "b",
+    "intro": "You are Black. In the Queen's Indian you fianchetto the bishop to control the e4 square.",
+    "notes": {
+      "2": "Prepare ...e6.",
+      "4": "Solid.",
+      "6": "Fianchetto the queen's bishop.",
+      "8": "The Ba6 line aims at c4.",
+      "10": "Defend c4.",
+      "12": "Check and force a concession.",
+      "14": "Preserve the bishop.",
+      "16": "Develop.",
+      "18": "Hit the centre."
+    },
+    "outro": "Black holds the centre and aims at c4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_bogo",
+    "icon": "🕸",
+    "group": "Openings",
+    "title": "Bogo-Indian Defence",
+    "blurb": "A flexible check on b4.",
+    "moves": "d4 Nf6 c4 e6 Nf3 Bb4+ Bd2 Qe7 g3 Nc6 Nc3 Bxc3 Bxc3 Ne4 Rc1 O-O",
+    "human": "b",
+    "intro": "You are Black. The Bogo-Indian gives a check, and keeps your pieces solid.",
+    "notes": {
+      "2": "Prepare ...e6.",
+      "4": "Solid.",
+      "6": "The Bogo-Indian check.",
+      "8": "Develop the queen with protection of the bishop.",
+      "10": "Develop.",
+      "12": "Trade the bishop for the knight.",
+      "14": "Recapture.",
+      "16": "Take control of e4.",
+      "18": "Castle."
+    },
+    "outro": "A solid, flexible position. Black is fully equal."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_benoni",
+    "icon": "🔥",
+    "group": "Openings",
+    "title": "Modern Benoni",
+    "blurb": "Unbalanced pawn structure.",
+    "moves": "d4 Nf6 c4 c5 d5 e6 Nc3 exd5 cxd5 d6 e4 g6 Nf3 Bg7 Be2 O-O O-O Re8 Nd2 Na6",
+    "human": "b",
+    "intro": "You are Black. In the Benoni, you accept a space deficit for dynamic play on the e- and b-files.",
+    "notes": {
+      "2": "Prepare ...e6.",
+      "4": "Challenge d4.",
+      "6": "Break open the position.",
+      "8": "Open lines.",
+      "10": "Solid.",
+      "12": "Fianchetto the bishop.",
+      "14": "Place on the diagonal.",
+      "16": "Castle.",
+      "18": "Prepare ...Nbd7 or ...Na6.",
+      "20": "Reroute the knight to c7 and b6."
+    },
+    "outro": "White has more space but Black has active pieces and queenside pawn majority."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_stonewall",
+    "icon": "🧊",
+    "group": "Openings",
+    "title": "Dutch: Stonewall",
+    "blurb": "Build a wall of pawns.",
+    "moves": "d4 f5 g3 Nf6 Bg2 e6 Nf3 Be7 O-O O-O c4 d5 b3 c6 Ba3 Bxa3 Nxa3 Qe8",
+    "human": "b",
+    "intro": "You are Black. In the Stonewall, you place pawns on f5, e6, d5, c6.",
+    "notes": {
+      "2": "Control e4.",
+      "4": "Develop.",
+      "6": "Solid.",
+      "8": "Develop.",
+      "10": "Castle.",
+      "12": "The Stonewall pawn.",
+      "14": "Support the centre.",
+      "16": "Offer a trade of bishops.",
+      "18": "Recapture."
+    },
+    "outro": "Black gets a solid structure and kingside attacking chances."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_leningrad",
+    "icon": "🗼",
+    "group": "Openings",
+    "title": "Dutch: Leningrad",
+    "blurb": "Fianchetto and fight for e4.",
+    "moves": "d4 f5 g3 Nf6 Bg2 g6 Nf3 Bg7 O-O O-O c4 d6 Nc3 Qe8 d5 Na6",
+    "human": "b",
+    "intro": "You are Black. In the Leningrad Dutch, you fianchetto the bishop on g7.",
+    "notes": {
+      "2": "Control e4.",
+      "4": "Develop.",
+      "6": "Place the bishop on the long diagonal.",
+      "8": "Develop.",
+      "10": "Castle.",
+      "12": "Solid.",
+      "14": "Prepare ...e5.",
+      "16": "Develop the knight."
+    },
+    "outro": "Black has an aggressive set-up; the e5 break is the main idea."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_engsym",
+    "icon": "🏴",
+    "group": "Openings",
+    "title": "English: Symmetrical",
+    "blurb": "Mirror the opponent and play for a squeeze.",
+    "moves": "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3 e6 O-O Nge7 d4 cxd4 Nxd4 O-O",
+    "human": "w",
+    "intro": "You are White in the Symmetrical English. You fianchetto and aim at d5.",
+    "notes": {
+      "1": "Take space and control d5.",
+      "3": "Develop.",
+      "5": "Fianchetto.",
+      "7": "Place the bishop on the long diagonal.",
+      "9": "Develop.",
+      "11": "Castle.",
+      "13": "Strike in the centre.",
+      "15": "Recapture."
+    },
+    "outro": "You have a small space advantage. Plan Be3, Rc1 and Nd5."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_revsic",
+    "icon": "🔁",
+    "group": "Openings",
+    "title": "English: Reversed Sicilian",
+    "blurb": "The Sicilian with an extra move.",
+    "moves": "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7 d3 O-O",
+    "human": "w",
+    "intro": "You are White. This is a Sicilian where you are the one with the extra tempo.",
+    "notes": {
+      "1": "Take space and control d5.",
+      "3": "Develop.",
+      "5": "Develop.",
+      "7": "Fianchetto.",
+      "9": "Open the position.",
+      "11": "Develop the bishop.",
+      "13": "Castle.",
+      "15": "Support the centre."
+    },
+    "outro": "You have a slight edge. Plan Be3, a3, and Rb1."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_reti",
+    "icon": "🎯",
+    "group": "Openings",
+    "title": "Réti Opening",
+    "blurb": "Hypermodern flexible start.",
+    "moves": "Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 c4 O-O b3 c5 Bb2 Nc6",
+    "human": "w",
+    "intro": "You are White. You control the centre from afar with your pieces.",
+    "notes": {
+      "1": "Develop and keep options open.",
+      "3": "Fianchetto.",
+      "5": "Place the bishop on the long diagonal.",
+      "7": "Castle.",
+      "9": "Fight for the centre.",
+      "11": "Prepare the fianchetto of the queenside.",
+      "13": "Develop the bishop."
+    },
+    "outro": "A flexible position. Plan Nc3, d4 or d3."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_bird",
+    "icon": "🐦",
+    "group": "Openings",
+    "title": "Bird Opening",
+    "blurb": "Control e5 with the f-pawn.",
+    "moves": "f4 d5 Nf3 Nf6 e3 g6 Be2 Bg7 O-O O-O d3 c5 Qe1 Nc6",
+    "human": "w",
+    "intro": "You are White. The Bird fights for the e5 square.",
+    "notes": {
+      "1": "Control e5.",
+      "3": "Develop.",
+      "5": "Solid.",
+      "7": "Develop.",
+      "9": "Castle.",
+      "11": "Support.",
+      "13": "Prepare Qh4 or e4."
+    },
+    "outro": "A flexible set-up. Plan Qh4 and e4."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_trompowsky",
+    "icon": "🌀",
+    "group": "Openings",
+    "title": "Trompowsky Attack",
+    "blurb": "Bishop out early.",
+    "moves": "d4 Nf6 Bg5 Ne4 Bf4 c5 f3 Qa5+ c3 Nf6 d5",
+    "human": "w",
+    "intro": "You are White. The Trompowsky avoids the main lines and tries to take Black out of book.",
+    "notes": {
+      "1": "Fight for the centre and open lines for your pieces.",
+      "3": "The Trompowsky.",
+      "5": "Retreat and keep the bishop.",
+      "7": "Kick the knight.",
+      "9": "Block the check and support the centre.",
+      "11": "Gain space."
+    },
+    "outro": "A playable, active line for White."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_budapest",
+    "icon": "🏛",
+    "group": "Openings",
+    "title": "Budapest Gambit: Adler",
+    "blurb": "Pawn for rapid development.",
+    "moves": "d4 Nf6 c4 e5 dxe5 Ng4 Nf3 Nc6 Bf4 Bb4+ Nbd2 Qe7 e3 Ngxe5 Nxe5 Nxe5",
+    "human": "b",
+    "intro": "You are Black. The Budapest Gambit offers a pawn for activity. It is a genuine gambit; White can keep an extra pawn.",
+    "notes": {
+      "2": "Prepare to fianchetto.",
+      "4": "The Budapest Gambit!",
+      "6": "Win the pawn back immediately.",
+      "8": "Develop.",
+      "10": "Check the king.",
+      "12": "Develop the queen.",
+      "14": "Regain the pawn.",
+      "16": "Trade pieces and keep the pawn recovered."
+    },
+    "outro": "Black has regained the pawn with active play."
+  }));
+
+  L.push(lineLesson({
+    "id": "o3_benko",
+    "icon": "🪙",
+    "group": "Openings",
+    "title": "Benko Gambit",
+    "blurb": "Sacrifice a pawn for long-term pressure.",
+    "moves": "d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 d6 e4 Bxf1 Kxf1 g6 g3 Bg7 Kg2 O-O",
+    "human": "b",
+    "intro": "You are Black. The Benko Gambit gives a pawn for permanent queenside pressure. White has a pawn extra, so it is a real sacrifice.",
+    "notes": {
+      "2": "Prepare ...c5.",
+      "4": "Challenge the centre.",
+      "6": "The Benko pawn push!",
+      "8": "Open the a-file and b-file.",
+      "10": "Recapture.",
+      "12": "Keep the pressure.",
+      "14": "Trade off the bishop that guards the king.",
+      "16": "Fianchetto.",
+      "18": "Place the bishop on the long diagonal.",
+      "20": "Castle."
+    },
+    "outro": "Black has open files for rooks and the fianchettoed bishop. White's king is a little awkward."
+  }));
+
+  window.ZW_LESSONS_MORE = (window.ZW_LESSONS_MORE || []).concat(L);
+  void ZW; void START; void pieceOf; void lineLesson;
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess;
+  const { lineLesson, START } = window.ZW_LESSON_KIT;
+  const pieceOf = (pos, m) => pos.board[C.mFrom(m)] & 7;
+  const L = [];
+
+  L.push({
+    id: 'm4_anastasia', icon: '🐎', group: 'Checkmate patterns', title: "Anastasia's mate",
+    blurb: 'Knight and rook trap a king beside its own pawn.',
+    steps: [
+      { fen: '8/4N1pk/8/8/8/8/8/K2R4 w - - 0 1', mate: true, marks: ['e7', 'h7', 'g7'], text: "Anastasia's mate: the black king sits on the h-file with its own pawn on g7. Your knight on e7 covers g8 and g6, so the king's only ways out are along the h-file.\n\nA rook that gives check on the h-file takes those squares away too. Find the checkmate.", hint: 'Slide the rook along the first rank to the h-file.', ok: 'Mate! Knight on e7 guards g8 and g6, the pawn blocks g7, and the rook controls the whole h-file.' },
+      { info: true, text: 'Look for this pattern when the enemy king is on the edge with a pawn next to it. A knight two files away from the king plus a rook or queen on the edge file is all you need.' }
+    ]
+  });
+
+  L.push({
+    id: 'm4_epaulette', icon: '🎖', group: 'Checkmate patterns', title: 'Epaulette mate',
+    blurb: "The king's own rooks box him in like shoulder pads.",
+    steps: [
+      { fen: '3rkr2/8/8/8/8/7Q/8/6K1 w - - 0 1', mate: true, marks: ['e8', 'd8', 'f8'], text: 'The black king on e8 has a rook on each side. Those rooks look like shoulder pads, and that gives the pattern its name (an epaulette is a shoulder decoration).\n\nThe king cannot go to d8 or f8 because his own rooks stand there. A queen on e6 would check along the e-file and also cover d7 and f7. Find it.', hint: 'The queen can reach e6 along a diagonal from h3.', ok: 'Mate! The rooks block d8 and f8, and the queen covers e7, d7 and f7.' },
+      { info: true, text: 'Whenever the enemy king is flanked by his own pieces, check how many squares are really free. A single queen check can be enough.' }
+    ]
+  });
+
+  L.push({
+    id: 'm4_backq', icon: '🧱', group: 'Checkmate patterns', title: 'Back-rank mate with the queen',
+    blurb: 'Pawns in front of the king can be a prison.',
+    steps: [
+      { fen: '6k1/5ppp/8/8/8/8/8/3QK3 w - - 0 1', mate: true, marks: ['d8', 'f7', 'g7', 'h7'], text: "Black castled and never moved the pawns in front of the king, so the king has no flight squares. That is a back-rank weakness.\n\nYour queen is on the open d-file. Check on the back rank and the king cannot escape. Find the mate.", hint: 'Go to the back rank: the queen has a clear road along the d-file.', ok: 'Mate! The three pawns are the black king\'s own jail.' },
+      { info: true, text: 'Defence: make "luft" (air) by moving one pawn, for example h6 or g6, so the king has a square. Attack: aim a rook or queen at the back rank when the king has no luft.' }
+    ]
+  });
+
+  L.push({
+    id: 'm4_krmate', icon: '♜', group: 'Checkmate patterns', title: 'Rook and king mate on the edge',
+    blurb: 'The king helps by taking away the squares next to the enemy king.',
+    steps: [
+      { fen: '7k/8/6K1/8/8/8/8/R7 w - - 0 1', mate: true, marks: ['a8', 'g6'], text: 'To mate with a rook you drive the enemy king to the edge. Your king stands in front of his, two squares away (this is called the opposition) and controls g7 and h7.\n\nNow the rook only needs to give check on the back rank. Find the mate.', hint: 'Move the rook to a8.', ok: 'Mate! The king covers g7 and h7, the rook covers the 8th rank.' },
+      { info: true, text: 'The recipe: push the enemy king to an edge with the rook, bring your own king close, then give the final check on the edge rank.' }
+    ]
+  });
+
+  L.push({
+    id: 'm4_kqmate', icon: '♛', group: 'Checkmate patterns', title: 'Queen and king mate — avoid stalemate',
+    blurb: 'One careless queen move gives a draw instead of a win.',
+    steps: [
+      { fen: '7k/8/6K1/8/8/8/8/5Q2 w - - 0 1', mate: true, marks: ['f8', 'f7'], text: 'You are completely winning here, but be careful. Qf7 looks strong but would be STALEMATE: the black king would have no legal move and is not in check, so the game is a draw.\n\nFind the move that gives check and mates instead.', hint: 'Check along the back rank from f8, not from f7.', wrong: 'Make sure the queen gives CHECK. If the enemy king has no moves and is not in check, it is only stalemate.', ok: 'Mate! Qf8 checks the king, and g7 and h7 are covered by your king.' },
+      { info: true, text: 'Before every move in a won ending, ask: "Does the enemy king still have a legal move after this?" If not, make sure it is check.' }
+    ]
+  });
+
+  L.push({
+    id: 'm4_twoRooks', icon: '🗼', group: 'Checkmate patterns', title: 'Two rooks beat a guarded back rank',
+    blurb: 'Double the rooks and the defender cannot cope.',
+    steps: [
+      { fen: '6k1/5ppp/8/3q4/8/8/5PPP/3RR1K1 w - - 0 1', mate: true, marks: ['e1', 'e8', 'd5'], text: 'Black\'s queen on d5 guards the first rank defence in many lines, but it cannot guard e8. Your rooks are doubled: one on d1 and one on e1.\n\nThe e-file is open. Use it and check on the back rank.', hint: 'Which rook has a free road to e8?', ok: 'Mate! The queen cannot cover e8 and the king has no luft.' },
+      { info: true, text: 'Rooks on the same rank or file protect each other and are very strong on open files. Doubling rooks is a classic way to break through a back rank.' }
+    ]
+  });
+
+  L.push({
+    id: 't4_pinwin', icon: '📍', group: 'Tactics', title: 'Win a pinned piece',
+    blurb: 'A pinned piece cannot run away. Attack it with something smaller.',
+    steps: [
+      { fen: '4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1', solutions: ['d4d5'], marks: ['b5', 'c6', 'e8', 'd5'], text: 'Your bishop on b5 pins the knight on c6 to the king on e8, so the knight is not allowed to move.\n\nThe best way to win a pinned piece is to attack it with a pawn. Which pawn move attacks the knight?', hint: 'Push the d-pawn one square.', wrong: 'Attack the pinned knight with a pawn so it cannot escape.', ok: 'The knight is attacked and cannot move. It falls next move.' },
+      { info: true, text: 'Pinned pieces are targets. Pile up attackers (a pawn is the best attacker because it is worth the least) and the pinned piece is lost.' }
+    ]
+  });
+
+  L.push({
+    id: 't4_bskewer', icon: '🔪', group: 'Tactics', title: 'Skewer with a bishop',
+    blurb: 'Check the king, then take the queen behind it.',
+    steps: [
+      { fen: '7q/8/5k2/8/8/8/8/R1B1K3 w - - 0 1', solutions: ['c1b2'], marks: ['b2', 'f6', 'h8'], text: "Skewers also work on diagonals. The black king on f6 and the queen on h8 stand on the same long diagonal.\n\nGive check from b2. The king must step aside and then you take the queen.", hint: 'Move the bishop to b2.', reply: 'f6f5', ok: 'The king moved away from the diagonal.' },
+      { solutions: ['b2h8'], marks: ['h8'], text: 'Now capture the queen on h8.', ok: 'Skewered! A bishop beat a queen.' }
+    ]
+  });
+
+  L.push(lineLesson({
+    id: 'm4_opera', icon: '🎭', group: 'Checkmate patterns', title: 'The Opera Game (Morphy, 1858)', human: 'w',
+    blurb: 'A famous game won with fast development.',
+    moves: 'e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#',
+    intro: 'You are Paul Morphy, playing against two amateurs in an opera box in 1858. Develop quickly, open lines and attack.',
+    notes: {
+      1: 'Take the centre.', 3: 'Develop with an attack on e5.', 5: 'Open the centre while you are better developed.', 7: 'Win the pawn back with check-free development.',
+      9: 'Aim at f7 and keep developing.', 11: 'Double attack on b7 and f7.', 15: 'Develop. Never waste time.', 17: 'Pin the knight on f6.',
+      19: 'Open lines for your pieces by sacrificing a knight.', 21: 'Check! The king and pieces are exposed.', 23: 'Castle long with threats down the d-file.', 25: 'Take the defender on d7.', 27: 'Bring the last rook.', 29: 'Remove the last defender.', 31: 'A queen sacrifice to deflect the knight.', 33: 'The rook goes to d8 for mate.'
+    },
+    outro: 'Morphy developed fast, opened the position, and sacrificed material to finish. Black wasted moves and fell behind in development.'
+  }));
+
+  L.push(lineLesson({
+    id: 'm4_reti', icon: '⚡', group: 'Checkmate patterns', title: 'Réti vs Tartakower (1910)', human: 'w',
+    blurb: 'A short game that ends in a knight mate.',
+    moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ngf6 Nd6#',
+    intro: 'You are Richard Réti. Black plays the Caro-Kann but forgets about the knight jump to d6.',
+    notes: { 1: 'Take the centre.', 3: 'Build a big centre.', 5: 'Develop with a plan to attack.', 7: 'Take the pawn and centralise.', 9: 'Prepare a big idea with the queen.', 11: 'Mate! Black\'s own pieces block the king.' },
+    outro: 'Black\'s queen, bishop and king are all hemmed in by their own pieces, so a single knight move was mate. Always check what squares your king can really use.'
+  }));
+
+  L.push(lineLesson({
+    id: 'm4_lazard', icon: '🪤', group: 'Traps', title: 'The Lazard trap (1924)', human: 'b',
+    blurb: 'A rare queen mate on g3.',
+    moves: 'd4 Nf6 Nd2 e5 dxe5 Ng4 h3 Ne3 fxe3 Qh4+ g3 Qxg3#',
+    intro: 'You are Black. White plays a careless knight move and falls into a trap. Find the knight jump and the queen sacrifice of the pawn that leads to mate.',
+    notes: { 2: 'Develop the knight.', 4: 'Offer a gambit pawn. If White grabs it, you get play.', 6: 'The knight attacks f2 and eyes e3.', 8: 'Sacrifice the knight so the white pawn takes it.', 10: 'The f-pawn left the king exposed. Check!', 12: 'Mate! The queen takes on g3 with check and f2 is empty.' },
+    outro: 'After White took on e3 with the pawn, the king lost its f-pawn cover. Pawns in front of your king are precious.'
+  }));
+
+  L.push(lineLesson({
+    id: 't4_immortal', icon: '🏛', group: 'Tactics', title: 'The Immortal Game (1851)', human: 'w',
+    blurb: 'Anderssen gives up almost everything to mate.',
+    moves: 'e4 e5 f4 exf4 Bc4 Qh4+ Kf1 b5 Bxb5 Nf6 Nf3 Qh6 d3 Nh5 Nh4 Qg5 Nf5 c6 g4 Nf6 Rg1 cxb5 h4 Qg6 h5 Qg5 Qf3 Ng8 Bxf4 Qf6 Nc3 Bc5 Nd5 Qxb2 Bd6 Bxg1 e5 Qxa1+ Ke2 Na6 Nxg7+ Kd8 Qf6+ Nxf6 Be7#',
+    intro: 'You are Adolf Anderssen. You will sacrifice a bishop, two rooks and your queen for a beautiful mate with just three minor pieces.',
+    notes: { 5: 'The King\'s Gambit: you give a pawn for fast development.', 7: 'Black checks your king. You lose castling, but you keep the initiative.', 9: 'Sacrifice another pawn to keep developing.', 37: 'A quiet move that threatens to win a rook.', 39: 'Black grabs rooks and a queen. Keep going.', 43: 'Threatening mate.', 45: 'A knight check opens the way for the queen.', 47: 'The queen sacrifice that forces the end.', 49: 'Mate with the bishop. Black has a huge amount of extra material and still loses.' },
+    outro: 'Immortal not because it was perfect, but because it shows that development, open lines and king safety can matter more than material.'
+  }));
+
+  L.push(lineLesson({
+    id: 't4_evergreen', icon: '🌲', group: 'Tactics', title: 'The Evergreen Game (1852)', human: 'w',
+    blurb: 'Anderssen again, with a spectacular finish.',
+    moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O d3 Qb3 Qf6 e5 Qg6 Re1 Nge7 Ba3 b5 Qxb5 Rb8 Qa4 Bb6 Nbd2 Bb7 Ne4 Qf5 Bxd3 Qh5 Nf6+ gxf6 exf6 Rg8 Rad1 Qxf3 Rxe7+ Nxe7 Qxd7+ Kxd7 Bf5+ Ke8 Bd7+ Kf8 Bxe7#',
+    intro: 'You are Adolf Anderssen again, playing the Evans Gambit. Keep sacrificing to keep the initiative.',
+    notes: { 7: 'The Evans Gambit: give a pawn for a strong centre.', 17: 'Open lines and attack.', 25: 'Take the pawn with check threats.', 37: 'Add the last rook to the attack.', 39: 'A rook sacrifice that deflects the knight.', 41: 'The queen gives up for a mating net.', 43: 'The bishops finish the job.', 45: 'Mate with the bishop on e7.' },
+    outro: 'A final combination with a queen sacrifice and a mate with minor pieces. The Evans Gambit is still played today.'
+  }));
+
+  L.push(lineLesson({
+    id: 't4_fischer', icon: '🎻', group: 'Tactics', title: 'Byrne vs Fischer, "Game of the Century" (1956)', human: 'b',
+    blurb: 'A 13-year-old Fischer sacrifices his queen.',
+    moves: 'Nf3 Nf6 c4 g6 Nc3 Bg7 d4 O-O Bf4 d5 Qb3 dxc4 Qxc4 c6 e4 Nbd7 Rd1 Nb6 Qc5 Bg4 Bg5 Na4 Qa3 Nxc3 bxc3 Nxe4 Bxe7 Qb6 Bc4 Nxc3 Bc5 Rfe8+ Kf1 Be6 Bxb6 Bxc4+ Kg1 Ne2+ Kf1 Nxd4+ Kg1 Ne2+ Kf1 Nc3+ Kg1 axb6 Qb4 Ra4 Qxb6 Nxd1 h3 Rxa2 Kh2 Nxf2 Re1 Rxe1 Qd8+ Bf8 Nxe1 Bd5 Nf3 Ne4 Qb8 b5 h4 h5 Ne5 Kg7 Kg1 Bc5+ Kf1 Ng3+ Ke1 Bb4+ Kd1 Bb3+ Kc1 Ne2+ Kb1 Nc3+ Kc1 Rc2#',
+    intro: 'You are Bobby Fischer at 13, playing Black against Donald Byrne. After a quiet start, Black gives up a queen for a huge attack.',
+    notes: { 2: 'The King\'s Indian setup: let White build the centre, then strike.', 13: 'Take the pawn and prepare to hit the centre.', 21: 'Pin the knight and keep pressure.', 27: 'The knight lands and starts a series of strong moves.', 29: 'Fischer begins the combination.', 31: 'Taking the knight and keeping the initiative.', 33: 'Check! The king has to move.', 35: 'The bishop captures with check. All your pieces are active.', 37: 'The queen is gone but your pieces rule the board.', 39: 'A discovered check shuffle that wins material.', 83: 'The knights and bishop have built a mating net.' },
+    outro: 'Fischer gave up his queen for three minor pieces and a decisive attack. Active pieces, coordinated, were worth more than the queen.'
+  }));
+
+  window.ZW_LESSONS_MORE = (window.ZW_LESSONS_MORE || []).concat(L);
+  void ZW; void START; void pieceOf;
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess;
+  const { lineLesson, START } = window.ZW_LESSON_KIT;
+  const pieceOf = (pos, m) => pos.board[C.mFrom(m)] & 7;
+  const L = [];
+
+  const to = (m) => C.mTo(m), from = (m) => C.mFrom(m);
+  const sq = (n) => C.sqFromName(n);
+  const rankOf = (m) => to(m) >> 4;
+
+  L.push({
+    id: 's5_seventh', icon: '7️⃣', group: 'Strategy', title: 'Rook on the seventh rank',
+    blurb: 'A rook on the 7th attacks pawns and cuts off the king.',
+    steps: [
+      { fen: '6k1/pp3ppp/8/8/8/8/PP3PPP/3R2K1 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.R && rankOf(m) === 6, marks: ['d7'], text: 'A rook on the seventh rank (the second rank from the enemy side) is a monster. It attacks the pawns that have not moved and it traps the enemy king on the back rank.\n\nThe d-file is open. Put your rook on the seventh rank.', hint: 'Slide the rook along the d-file to d7.', wrong: 'Move the rook to the 7th rank (d7).', ok: 'The rook on d7 attacks b7 and f7 at the same time and pins the king to the edge.' },
+      { info: true, text: 'Rooks belong on open files, and best of all on the seventh rank. Two rooks on the seventh are often decisive.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_centre', icon: '🎯', group: 'Strategy', title: 'Take the centre with pawns',
+    blurb: 'The squares d4, e4, d5 and e5 matter most.',
+    steps: [
+      { fen: START, accept: (p, m) => pieceOf(p, m) === C.P && (to(m) === sq('e4') || to(m) === sq('d4')), marks: ['e4', 'd4'], text: 'The four central squares are e4, d4, e5 and d5. Pieces in the centre reach both wings quickly, so the player who controls the centre usually has more room.\n\nOpen the game by playing a pawn to one of the two central squares on your side.', wrong: 'Push the e-pawn or the d-pawn two squares.', ok: 'A pawn on e4 or d4 claims space and opens lines for your bishop and queen.' },
+      { info: true, text: 'Do not rush all your pawns forward. One or two centre pawns supported by pieces are enough, and then you develop.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_castle', icon: '🏰', group: 'Strategy', title: 'Castle before the king is in danger',
+    blurb: 'A castled king is safer and the rook joins the game.',
+    steps: [
+      { fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5', accept: (p, m) => pieceOf(p, m) === C.K && (to(m) === sq('g1') || to(m) === sq('c1')), marks: ['g1'], text: 'Your king is still in the centre while the position is about to open. Castling tucks the king behind its pawns and brings the rook toward the centre.\n\nCastle kingside.', hint: 'Click the king and then g1.', wrong: 'Castle by moving the king two squares toward the rook.', ok: 'Safe. Develop the rest of your pieces next.' },
+      { info: true, text: 'A good habit: develop your knights, then bishops, then castle. Kings in the centre are often attacked once the centre pawns open up.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_trade', icon: '🔁', group: 'Strategy', title: 'Trade pieces when you are ahead',
+    blurb: 'Fewer pieces make an extra piece count more.',
+    steps: [
+      { fen: '3r1rk1/ppp2ppp/8/8/8/2N5/PPP2PPP/R2R2K1 w - - 0 1', accept: (p, m) => to(m) === sq('d8') && !!(C.mFlags(m) & C.F_CAP), marks: ['d8', 'd1'], text: 'You have an extra knight. When you are ahead in material, swapping pieces is good: the attacker has fewer pieces to hit you with, and the extra piece decides the ending.\n\nTrade a pair of rooks on the d-file.', hint: 'Capture on d8 with your rook.', wrong: 'Offer a trade: capture the rook on d8.', ok: 'Fewer pieces, same advantage. Keep trading and your extra knight will win.' },
+      { info: true, text: 'The opposite is also true: if you are behind, avoid trades and keep pieces on the board to create chances.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_develop', icon: '🧩', group: 'Strategy', title: 'Bring every piece into the game',
+    blurb: 'One undeveloped piece is a weakness.',
+    steps: [
+      { fen: 'r1bqk2r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4', accept: (p, m) => from(m) === sq('b1'), marks: ['b1'], text: 'Almost everything of yours is out except the knight on b1. A piece on its starting square is not doing anything.\n\nBring the last minor piece into play.', hint: 'Move the knight from b1 (c3 or d2).', wrong: 'Develop the knight that is still on its starting square.', ok: 'Every piece now takes part. Then castle and connect the rooks.' },
+      { info: true, text: 'Before each move ask: "Which of my pieces is doing the least?" Improve that piece.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_cct', icon: '🔎', group: 'Strategy', title: 'Checks, captures, threats',
+    blurb: 'A simple routine that finds most tactics.',
+    steps: [
+      { fen: '4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1', accept: (p, m) => to(m) === sq('d5'), marks: ['d5'], text: 'Before every move, look at all checks, then all captures, then all threats, for both sides. This takes seconds and stops most blunders.\n\nHere there is a capture that wins a queen. Is it protected? Check, then take.', hint: 'The rook on d2 sees the queen.', wrong: 'Look at the captures. One of them wins the queen.', ok: 'You won the queen because you looked at captures first.' },
+      { info: true, text: 'The same routine protects you: before moving, ask what your opponent can check, capture or threaten after your move.' }
+    ]
+  });
+
+  L.push({
+    id: 'p5_isolated', icon: '🏝', group: 'Pawn structure', title: 'The isolated pawn',
+    blurb: 'A pawn with no friends on neighbouring files is weak.',
+    steps: [
+      { fen: '3rk3/8/8/3p4/8/8/8/3RK3 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.R && to(m) === sq('d4'), marks: ['d5', 'd4'], text: 'Black\'s pawn on d5 has no pawn on the c-file or e-file to protect it. That is an isolated pawn. It must be guarded by pieces forever, which ties them down.\n\nThe best square to attack it from is the square directly in front, d4. This is called the blockade. Put your rook there.', hint: 'Move the rook to d4.', wrong: 'Blockade the pawn by putting your rook on the square in front of it.', ok: 'Blockading stops the pawn from advancing and keeps pressure on it.' },
+      { info: true, text: 'The owner of an isolated pawn gets active pieces in return, so do not just grab it. Blockade it and wait for a mistake.' }
+    ]
+  });
+
+  L.push({
+    id: 'p5_doubled', icon: '👯', group: 'Pawn structure', title: 'Doubled pawns',
+    blurb: 'Two pawns on one file are usually a weakness.',
+    steps: [
+      { fen: 'r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4', accept: (p, m) => pieceOf(p, m) === C.B && to(m) === sq('c6'), marks: ['c6', 'b5'], text: 'Doubled pawns are two pawns of the same colour on one file. They cannot protect each other and they control fewer squares.\n\nIn the Ruy Lopez you can make Black recapture and double his pawns. Take the knight on c6 with your bishop.', hint: 'The bishop on b5 takes c6.', wrong: 'Capture the knight on c6 with the bishop.', ok: 'If Black recaptures with the b-pawn or the d-pawn, he gets doubled c-pawns.' },
+      { info: true, text: 'Doubled pawns also give the owner half-open files, so they are not always bad, but they are usually a long-term weakness.' }
+    ]
+  });
+
+  L.push({
+    id: 'p5_backward', icon: '⏪', group: 'Pawn structure', title: 'The backward pawn',
+    blurb: 'A pawn that cannot advance safely is a target.',
+    steps: [
+      { fen: '4k3/pp3ppp/3p4/8/8/8/PP3PPP/3R2K1 w - - 0 1', accept: (p, m) => to(m) === sq('d6') && !!(C.mFlags(m) & C.F_CAP), marks: ['d6', 'd1'], text: 'Black\'s d-pawn is backward: the pawns beside it have moved ahead, so nothing can protect it, and it sits on an open file where your rook attacks it.\n\nWin the weak pawn.', hint: 'The rook on d1 attacks it along the file.', wrong: 'Capture the weak pawn on d6.', ok: 'Backward pawns on open files are easy targets.' },
+      { info: true, text: 'Backward pawns are weak because they cannot be protected by other pawns. Put a rook on the file and a piece on the square in front.' }
+    ]
+  });
+
+  L.push({
+    id: 'p5_chain', icon: '⛓', group: 'Pawn structure', title: 'Attack the base of a pawn chain',
+    blurb: 'Take away the support and the whole chain falls.',
+    steps: [
+      { fen: 'rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3', human: 1, accept: (p, m) => pieceOf(p, m) === C.P && from(m) === sq('c7') && to(m) === sq('c5'), marks: ['c5', 'd4'], text: 'White\'s pawns on d4 and e5 form a chain. The pawn on d4 is the base and supports e5.\n\nIf you attack the base with ...c5, the whole chain is under pressure. Play it.', hint: 'Push the c-pawn two squares.', wrong: 'Strike at d4, the base of the chain: play c7-c5.', ok: 'The base of the chain is now under attack. This is the main plan against the French Advance.' },
+      { info: true, text: 'Remember: attack the base of the chain, not the head.' }
+    ]
+  });
+
+  L.push({
+    id: 'e5_rookbehind', icon: '🏃', group: 'Endgames', title: 'Rook behind the passed pawn',
+    blurb: 'Rooks belong behind passed pawns, yours or the enemy\'s.',
+    steps: [
+      { fen: '8/5pk1/6p1/8/P7/8/5K2/4R3 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.R && to(m) === sq('a1'), marks: ['a4', 'a1'], text: 'You have a passed pawn on a4. A rook is most effective behind a passed pawn: it supports the pawn all the way to promotion, and its power grows as the pawn advances.\n\nMove your rook behind the pawn.', hint: 'The rook goes to a1.', wrong: 'Place the rook behind the pawn on the a-file.', ok: 'Now the pawn can march with the rook pushing from behind.' },
+      { info: true, text: 'Tarrasch\'s rule: put your rook behind a passed pawn. It also works against the opponent\'s passed pawn, because the pawn must always stay protected.' }
+    ]
+  });
+
+  L.push({
+    id: 'e5_kingactive', icon: '🤴', group: 'Endgames', title: 'The king is a fighting piece',
+    blurb: 'With fewer pieces on board, march your king to the centre.',
+    steps: [
+      { fen: '8/pp3k2/2p5/8/8/2P5/PP3K2/8 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.K && to(m) === sq('e3'), marks: ['f2', 'e3'], text: 'In the middlegame the king hides. With only pawns left there is nothing to attack your king, so it becomes a strong piece.\n\nBring your king towards the centre.', hint: 'Step the king to e3.', wrong: 'Walk the king to e3, toward the centre.', ok: 'The king reaches the centre first and can help on either wing.' },
+      { info: true, text: 'In a pawn ending the more active king usually wins. Activate it as soon as the queens come off.' }
+    ]
+  });
+
+  L.push({
+    id: 'e5_stalemate', icon: '🪤', group: 'Endgames', title: 'Stalemate as a defence',
+    blurb: 'If you are losing, a stalemate trick can save the game.',
+    steps: [
+      { fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', info: true, text: 'Here Black has no legal moves and is not in check. This is STALEMATE, a draw. The side that is losing should always look for positions where the enemy can accidentally stalemate you.' },
+      { fen: '7k/8/6K1/8/8/8/8/5Q2 w - - 0 1', accept: (p, m) => { p.makeMove(m); const r = p.status().reason; p.unmake(); return r !== 'stalemate'; }, marks: ['f7', 'f8'], text: 'The same stalemate is possible if you are careless. Make a safe queen move that keeps the win. Avoid f7 and look for something that does not leave the king without moves.', wrong: 'Careful: that stalemates the king. Try a different queen move.', ok: 'Good. Always double check whether the opponent has a legal move before you play.' }
+    ]
+  });
+
+  L.push({
+    id: 'e5_opposition', icon: '🤝', group: 'Endgames', title: 'Take the opposition',
+    blurb: 'Kings face to face: the side NOT to move is better.',
+    steps: [
+      { fen: '8/8/8/4k3/8/3K4/8/8 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.K && to(m) === sq('e3'), marks: ['e3', 'e5'], text: 'Two kings can never stand next to each other. When they face each other with one square between them (like e3 and e5), whoever is NOT on the move has the opposition, and the other king must give way.\n\nIt is your move. Step to e3 so that Black is the one who has to move.', hint: 'Move the king from d3 to e3.', wrong: 'Put your king directly in front of the black king with one empty square between them.', ok: 'You have the opposition. Black must step aside and you walk past.' },
+      { info: true, text: 'In king and pawn endings the opposition often decides whether a pawn queens. Count squares: if the kings are on the same file with one square between them, the player who just moved has it.' }
+    ]
+  });
+
+  L.push({
+    id: 'p5_majority', icon: '⚖️', group: 'Pawn structure', title: 'Use your pawn majority',
+    blurb: 'More pawns on one wing can make a passed pawn.',
+    steps: [
+      { fen: '4k3/ppp5/8/8/8/8/PPPP4/4K3 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.P && from(m) === sq('d2'), marks: ['d2', 'a2', 'b2', 'c2'], text: 'On the queenside you have four pawns against three. That is a pawn majority. If you advance it, you can create a passed pawn (a pawn with no enemy pawn in front or on the adjacent files).\n\nStart with the spare pawn, the one that has no opposing pawn in front of it.', hint: 'Push the d-pawn.', wrong: 'Advance the extra pawn on the d-file first.', ok: 'Good start. Support it with the king and the other pawns.' },
+      { info: true, text: 'To use a majority, push the pawns that have no enemy opposition, and use the other pawns to support. This is how many endgames are won.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_prophylaxis', icon: '🛑', group: 'Strategy', title: 'Prophylaxis: stop their idea first',
+    blurb: 'Ask what your opponent wants to play next.',
+    steps: [
+      { fen: 'rn1qkb1r/ppp2ppp/3p1n2/4p3/2B1P1b1/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 6', accept: (p, m) => pieceOf(p, m) === C.P && from(m) === sq('h2') && to(m) === sq('h3'), marks: ['g4', 'f3', 'h3'], text: 'Black\'s bishop on g4 pins your knight on f3 to the queen. Black wants to take the knight and ruin your structure or push ...h6 and ...Nd4 next.\n\nThis kind of move is called prophylaxis: prevent the opponent\'s plan. Ask the bishop a question with one pawn move.', hint: 'Play the pawn from h2 to h3.', wrong: 'Ask the bishop to decide: play h3.', ok: 'Now the bishop must decide, and your knight is no longer pinned for free.' },
+      { info: true, text: 'Before each move ask: "What does my opponent want to do next, and can I stop it with a useful move?"' }
+    ]
+  });
+
+  L.push({
+    id: 't4_pawntake', icon: '🐜', group: 'Tactics', title: 'Capture with the smaller piece',
+    blurb: 'A pawn attacking a protected piece still wins material.',
+    steps: [
+      { fen: '4k3/8/2p5/3n4/4P3/8/8/4K3 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.P && to(m) === sq('d5'), marks: ['e4', 'd5'], text: 'Black\'s knight on d5 is protected by a pawn. A beginner thinks it is safe to leave it, but a pawn is worth 1 and a knight is worth 3.\n\nCapture the knight with your pawn. Black recaptures the pawn, and you are up two points.', hint: 'The e-pawn captures diagonally.', wrong: 'Take the knight with your pawn: the cheapest attacker wins.', ok: 'You gave a pawn (1) for a knight (3). Count the values before you capture.' },
+      { info: true, text: 'Exchange values: pawn 1, knight 3, bishop 3, rook 5, queen 9. Capturing a higher-value piece with a lower-value one wins material even if your piece gets recaptured.' }
+    ]
+  });
+
+  L.push({
+    id: 'p5_passedpush', icon: '🚀', group: 'Pawn structure', title: 'Push the passed pawn',
+    blurb: 'A far-away enemy king cannot stop it.',
+    steps: [
+      { fen: '8/8/8/3P4/3K4/8/8/7k w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.P, marks: ['d5', 'd6'], text: 'Your d-pawn is a passed pawn: there is no enemy pawn in front of it or beside it. The black king is far away in the corner.\n\nA passed pawn must be pushed. Advance it.', hint: 'Move the pawn up the board.', wrong: 'Push the passed pawn.', ok: 'Every step takes it closer to a queen, and your king follows behind it.' },
+      { info: true, text: 'Passed pawns are strong because they are a constant threat. Push them when the enemy king and pieces are too far to stop them, and support them with your king.' }
+    ]
+  });
+
+  L.push({
+    id: 'e5_keysquares', icon: '🔑', group: 'Endgames', title: 'King in front of the pawn',
+    blurb: 'A king on the sixth rank in front of its pawn wins.',
+    steps: [
+      { fen: '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1', accept: (p, m) => pieceOf(p, m) === C.K && (to(m) === sq('d6') || to(m) === sq('f6')), marks: ['d6', 'f6', 'e5'], text: 'Your king stands in front of its pawn on the sixth rank. This is a won position even without the opposition, because your king reaches the key squares in front of the pawn.\n\nStep to d6 or f6, next to the pawn\'s path, and the pawn will queen.', hint: 'Move the king diagonally forward or sideways to d6 or f6.', wrong: 'Keep the king in front of the pawn: go to d6 or f6.', ok: 'Correct. The king will lead the pawn to promotion.' },
+      { info: true, text: 'Rule of thumb: a king two squares ahead of its pawn wins the ending. A king behind the pawn usually only draws against a good defender.' }
+    ]
+  });
+
+  L.push({
+    id: 's5_kingcover', icon: '🛡️', group: 'Strategy', title: 'Keep the pawns in front of your king',
+    blurb: 'Moving the f, g and h pawns loosens your castled king.',
+    steps: [
+      { fen: 'r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N2N2/PPP2PPP/R1BQ1RK1 w - - 0 1', accept: (p, m) => ![sq('f2'), sq('g2'), sq('h2')].includes(from(m)) && pieceOf(p, m) !== C.K, marks: ['f2', 'g2', 'h2'], text: 'After castling, the pawns on f2, g2 and h2 are the shield of your king. Every move of those pawns creates holes that the enemy can use.\n\nImprove your position with a move that does NOT touch these three pawns.', wrong: 'That loosens your king\'s shelter. Develop a piece or play in the centre instead.', ok: 'Right: develop pieces and fight in the centre while the shield stays intact.' },
+      { info: true, text: 'Only advance the pawns around your king when you have a clear reason, for example to attack, or to give the king a luft escape square.' }
+    ]
+  });
+
+  window.ZW_LESSONS_MORE = (window.ZW_LESSONS_MORE || []).concat(L);
+  void ZW; void START; void pieceOf; void lineLesson;
 })();
 </script>
 <script>
@@ -5898,7 +7676,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const m = modal('welcome',
       '<h2>🐋 Welcome to Zugzwhale</h2>' +
       '<p class="lead">Free chess. 52 bots from beginner to ~2500. No sign-up, no ads, nothing to install.</p>' +
-      '<ul class="wlist"><li>⚡ <b>Play instantly</b> — pick a bot and go</li><li>🎓 <b>56 lessons</b> and a coach that talks you through your mistakes</li><li>📅 <b>Daily puzzle</b> with streaks — share your result</li><li>🌐 <b>Play a friend</b> directly, browser to browser</li><li>🔍 <b>Game review</b> that only grades your moves</li></ul>' +
+      '<ul class="wlist"><li>⚡ <b>Play instantly</b> — pick a bot and go</li><li>🎓 <b>150+ lessons</b> and a coach that talks you through your mistakes</li><li>📅 <b>Daily puzzle</b> with streaks — share your result</li><li>🌐 <b>Play a friend</b> directly, browser to browser</li><li>🔍 <b>Game review</b> that only grades your moves</li></ul>' +
       '<div class="row wrap gap"><button id="wPlay" class="primary grow">▶ Play now</button><button id="wDaily" class="grow">📅 Today\'s puzzle</button><button id="wLearn" class="grow">🎓 Learn chess</button></div>');
     const close = (mode) => { m.hidden = true; ZW.store.set('welcomed', true); if (mode) ZW.setMode(mode); };
     $('wPlay').onclick = () => close(); $('wDaily').onclick = () => close('daily'); $('wLearn').onclick = () => close('learn');
