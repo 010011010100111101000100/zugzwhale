@@ -255,6 +255,26 @@ body.no-legal .sq.target::after { display: none; }
 .streak.pending{border-color:var(--accent);box-shadow:0 0 0 0 rgba(98,230,212,.5);animation:pulse 2.2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(98,230,212,0)}100%{box-shadow:0 0 0 0 rgba(98,230,212,0)}}
 @media (prefers-reduced-motion:reduce){.streak.pending{animation:none}}
+
+.arrows{position:absolute;pointer-events:none;z-index:6}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.moveentry{display:flex;gap:6px;margin:6px 0 0;max-width:var(--board)}
+.moveentry input{flex:1;min-width:0}
+.matchrow{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.matchrow input[type=range]{flex:1;min-width:110px}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:99}
+body.blind .piece{visibility:hidden}
+.zenexit{display:none;position:fixed;top:10px;right:10px;z-index:50}
+body.zen .zenexit{display:block}
+body.zen header,body.zen nav.tabs,body.zen .panel .card,body.zen #btnReview,body.zen #btnImport,body.zen [data-panel="play"] .controls:last-child{display:none}
+body.zen .layout{grid-template-columns:1fr;justify-items:center}
+body.contrast .sq.l{background:#fff}body.contrast .sq.d{background:#111}
+body.contrast .piece.w svg{filter:drop-shadow(0 0 1px #000)}
+
+.bookrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}.bookrow label{width:100%}
+.bookchip{padding:4px 8px;font-size:.82rem}
+.edpal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
+.edpal button{padding:4px;font-size:1.35rem;line-height:1}.edpal button.on{outline:2px solid var(--accent)}
 </style>
 </head>
 <body>
@@ -286,6 +306,8 @@ body.no-legal .sq.target::after { display: none; }
   <button class="tab" role="tab" data-tab="puzzles" aria-selected="false">🧩 Puzzles</button>
   <button class="tab" role="tab" data-tab="endgames" aria-selected="false">♚ Endgames</button>
   <button class="tab" role="tab" data-tab="openings" aria-selected="false">📖 Openings</button>
+  <button class="tab" role="tab" data-tab="rush" aria-selected="false">⚡ Rush</button>
+  <button class="tab" role="tab" data-tab="local" aria-selected="false">👥 Local</button>
   <button class="tab" role="tab" data-tab="daily" aria-selected="false">📅 Daily</button>
   <button class="tab" role="tab" data-tab="analysis" aria-selected="false">📊 Analysis</button>
   <button class="tab" role="tab" data-tab="review" aria-selected="false">🔍 Review</button>
@@ -364,6 +386,9 @@ body.no-legal .sq.target::after { display: none; }
   <section class="pane" data-panel="puzzles" id="pane-puzzles" hidden></section>
   <section class="pane" data-panel="endgames" id="pane-endgames" hidden></section>
   <section class="pane" data-panel="openings" id="pane-openings" hidden></section>
+  <section class="pane" data-panel="rush" id="pane-rush" hidden></section>
+  <section class="pane" data-panel="editor" id="pane-editor" hidden></section>
+  <section class="pane" data-panel="local" id="pane-local" hidden></section>
   <section class="pane" data-panel="daily" id="pane-daily" hidden></section>
   <section class="pane" data-panel="analysis" id="pane-analysis" hidden></section>
   <section class="pane" data-panel="review" id="pane-review" hidden></section>
@@ -2093,9 +2118,14 @@ window.ZW_ENDGAMES = [
     purple: { name: 'Amethyst', l: '#ece8f4', d: '#8877b7' },
     coral: { name: 'Coral', l: '#fde8d8', d: '#e59a7c' },
     midnight: { name: 'Midnight', l: '#c9d1e4', d: '#4b5d8a' },
-    mono: { name: 'Monochrome', l: '#e8e8e8', d: '#8a8a8a' }
+    mono: { name: 'Monochrome', l: '#e8e8e8', d: '#8a8a8a' },
+    walnut: { name: 'Walnut', l: '#e8d3b0', d: '#8b5a3c' },
+    ice: { name: 'Ice', l: '#f1f7fb', d: '#9cc3dc' },
+    forest: { name: 'Forest', l: '#dfe8d0', d: '#547a4f' },
+    neon: { name: 'Neon', l: '#2d3047', d: '#14152a' },
+    contrast: { name: 'High contrast', l: '#ffffff', d: '#1a1a1a' }
   };
-  const DEFAULTS = { theme: 'ocean', pieces: 'svg', anim: true, coords: true, legal: true };
+  const DEFAULTS = { theme: 'ocean', pieces: 'svg', anim: true, coords: true, legal: true, zen: false, blind: false, haptics: true };
   const S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   if (!THEMES[S.theme]) S.theme = 'ocean';
@@ -2109,6 +2139,9 @@ window.ZW_ENDGAMES = [
     document.body.classList.toggle('no-coords', !S.coords);
     document.body.classList.toggle('no-legal', !S.legal);
     document.body.classList.toggle('glyph-pieces', S.pieces === 'glyph');
+    document.body.classList.toggle('zen', !!S.zen);
+    document.body.classList.toggle('blind', !!S.blind);
+    document.body.classList.toggle('contrast', S.theme === 'contrast');
   }
   function set(k, v, silent) {
     S[k] = v; save(); apply();
@@ -2122,7 +2155,8 @@ window.ZW_ENDGAMES = [
     Object.keys(THEMES).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = THEMES[k].name; r1.querySelector('select').appendChild(o); });
     mk('<label for="lkPieces">Pieces</label><select id="lkPieces" data-k="pieces" aria-label="Piece style"><option value="svg">Whale set (drawn)</option><option value="glyph">System glyphs</option></select>');
     mk('<label class="switch"><input type="checkbox" data-k="anim"><span>Slide pieces</span></label><label class="switch"><input type="checkbox" data-k="coords"><span>Coordinates</span></label>');
-    mk('<label class="switch"><input type="checkbox" data-k="legal"><span>Show legal moves</span></label>');
+    mk('<label class="switch"><input type="checkbox" data-k="legal"><span>Show legal moves</span></label><label class="switch"><input type="checkbox" data-k="zen"><span>Zen mode</span></label>');
+    mk('<label class="switch"><input type="checkbox" data-k="blind"><span>Blindfold (hide pieces)</span></label><label class="switch"><input type="checkbox" data-k="haptics"><span>Vibrate on moves</span></label>');
     const sync = () => wrap.querySelectorAll('[data-k]').forEach(e => { if (e.type === 'checkbox') e.checked = !!S[e.dataset.k]; else e.value = S[e.dataset.k]; });
     wrap.querySelectorAll('[data-k]').forEach(e => e.addEventListener('change', () => set(e.dataset.k, e.type === 'checkbox' ? e.checked : e.value)));
     sync();
@@ -2503,7 +2537,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   }
   function renderClocks() {
     const ct = $('clkTop'), cb = $('clkBottom');
-    if (!S.tc) { ct.hidden = true; cb.hidden = true; return; }
+    if (!S.tc) { if (!(S.mode === 'multi' && window.ZW_MULTI && window.ZW_MULTI.m.tc)) { ct.hidden = true; cb.hidden = true; } return; }
     const topIsBot = S.human === WHITE ? !S.flipped : S.flipped;
     const topColor = topIsBot ? 1 - S.human : S.human, botColor = 1 - topColor;
     [[ct, topColor], [cb, botColor]].forEach(([el, c]) => {
@@ -2922,7 +2956,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   }
 
   boardEl.addEventListener('pointerdown', (ev) => {
-    if (S.pendingPromo) return;
+    if (S.pendingPromo || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
     const sq = squareFromEvent(ev);
     if (sq < 0) return;
     const pos = S.pos;
@@ -6936,7 +6970,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-  const st = { startFen: C.START_FEN, moves: [], idx: 0, engine: true, handle: null, lines: [], flipped: false };
+  const st = { startFen: C.START_FEN, moves: [], idx: 0, engine: true, arrows: true, handle: null, lines: [], flipped: false };
   let ui = null;
 
   function posAt(n) {
@@ -7040,8 +7074,37 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     drawLines();
   }
 
+  function drawEngineArrows() {
+    if (!ZW.arrows) return;
+    const pos = ZW.S.pos, list = [];
+    if (st.engine && st.arrows && st.lines.length) {
+      st.lines.slice(0, 3).forEach((l, i) => { const m = pos.parseUCI(l.uci); if (m) list.push({ from: C.mFrom(m), to: C.mTo(m), color: ['rgba(80,200,120,.85)', 'rgba(255,200,60,.8)', 'rgba(120,160,230,.7)'][i] }); });
+    }
+    ZW.arrows.set('engine', list);
+  }
+  function drawBook() {
+    if (!ui || !ui.book) return;
+    ui.book.innerHTML = '';
+    if (!window.ZW_ECO) return;
+    const pos = ZW.S.pos, out = [];
+    if (pos.status().over) return;
+    for (const m of pos.legalMoves()) {
+      const san = pos.toSAN(m); pos.makeMove(m);
+      const name = window.ZW_ECO.nameOf(pos.getFen()); pos.unmake();
+      if (name) out.push({ uci: pos.toUCI(m), san, name });
+    }
+    if (!out.length) return;
+    ui.book.appendChild(el('label', '', '📖 Book moves'));
+    out.slice(0, 10).forEach(o => {
+      const b = el('button', 'ghost bookchip', `<b>${esc(o.san)}</b> <span class="muted small">${esc(o.name)}</span>`);
+      b.onclick = () => ZW.playMove(o.uci, true);
+      ui.book.appendChild(b);
+    });
+  }
+
   function drawLines() {
     if (!ui) return;
+    drawBook();
     const pos = ZW.S.pos, white = pos.turn === C.WHITE;
     ui.lines.innerHTML = '';
     if (!st.engine) { ui.lines.appendChild(el('p', 'muted small', 'Engine is off.')); setBar(50, '0.0'); return; }
@@ -7057,6 +7120,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       ui.lines.appendChild(b);
     });
     ui.depth.textContent = 'depth ' + (st.depth || 0);
+    drawEngineArrows();
   }
 
   function setBar(pct, text) {
@@ -7114,9 +7178,10 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const lines = el('div', 'alines'); lines.id = 'anLines';
     const meta = el('div', 'row between');
     const depth = el('span', 'muted small'); depth.id = 'anDepth';
-    const tog = el('label', 'switch'); tog.innerHTML = '<input type="checkbox" id="anEngine" checked><span>Engine</span>';
+    const tog = el('span', 'row gap'); tog.innerHTML = '<label class="switch"><input type="checkbox" id="anEngine" checked><span>Engine</span></label><label class="switch"><input type="checkbox" id="anArrows" checked><span>Arrows</span></label>';
+    const book = el('div', 'bookrow'); book.id = 'anBook';
     meta.append(depth, tog);
-    top.append(lines, meta);
+    top.append(lines, meta, book);
     const mc = el('div', 'card');
     mc.innerHTML = '<label>Moves</label>';
     const moves = el('div', 'anmoves'); moves.id = 'anMoves';
@@ -7143,11 +7208,16 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     bpl.onclick = () => { const pos = ZW.S.pos; if (pos.status().over) { ZW.toast('That game is over.'); return; } ZW.playFrom(st.moves.slice(0, st.idx), pos.turn, st.startFen); };
     const bsh = el('button', '', '🔗 Copy share link'); bsh.id = 'anShare';
     bsh.onclick = () => { if (!st.moves.length) { ZW.toast('Make some moves first.'); return; } const u = shareUrl(); try { navigator.clipboard.writeText(u); ZW.toast('Link copied — anyone who opens it sees this game.'); } catch (e) { ZW.toast('Could not copy the link.'); } };
-    r2.append(bp, bpl, bsh, br);
+    const bpg = el('button', '', '⬇ PGN'); bpg.id = 'anPgn2';
+    bpg.onclick = () => { if (!st.moves.length) { ZW.toast('Make some moves first.'); return; } window.ZW_EXTRAS.download('zugzwhale-analysis-' + window.ZW_EXTRAS.stamp() + '.pgn', window.ZW_EXTRAS.pgnFromMoves(st.startFen, st.moves), 'application/x-chess-pgn'); };
+    const bim = el('button', '', '🖼 Image'); bim.id = 'anImage'; bim.onclick = () => window.ZW_EXTRAS.downloadBoard(ZW.S.pos.getFen(), ZW.S.flipped);
+    const bed = el('button', '', '✏️ Edit position'); bed.id = 'anEdit'; bed.onclick = () => { ZW.editorSeed = { fen: ZW.S.pos.getFen() }; ZW.setMode('editor'); };
+    r2.append(bp, bpl, bsh, bpg, bim, bed, br);
     lc.append(fen, r1, ta, r2);
     p.append(top, mc, lc);
-    ui = { bar, barFill: fill, barText: text, lines, moves, opening, fen, turn: $('anTurn'), depth };
+    ui = { bar, barFill: fill, barText: text, lines, moves, opening, fen, turn: $('anTurn'), depth, book };
     $('anEngine').onchange = (e) => { st.engine = e.target.checked; think(); };
+    $('anArrows').onchange = (e) => { st.arrows = e.target.checked; drawEngineArrows(); };
   }
 
   function enter() {
@@ -7168,7 +7238,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     else if (e.key === 'End') { go(st.moves.length); e.preventDefault(); }
   }
   document.addEventListener('keydown', key);
-  function exit() { stop(); ui = null; }
+  function exit() { stop(); ui = null; if (ZW.arrows) ZW.arrows.set('engine', []); }
 
   ZW.registerMode('analysis', { enter, exit });
   window.ZW_ANALYSIS = { st, loadFen, loadPgn, go, shareUrl, seedFromHash };
@@ -7214,6 +7284,39 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       r += (n < 10 ? 40 : 24) * (sc - e); n++;
     });
     return Math.round(r);
+  }
+
+  function ratingSeries(list) {
+    let r = 800, n = 0; const out = [800];
+    list.slice().reverse().forEach(g => {
+      const e = 1 / (1 + Math.pow(10, (g.elo - r) / 400)), sc = g.result === 'w' ? 1 : g.result === 'd' ? 0.5 : 0;
+      r += (n < 10 ? 40 : 24) * (sc - e); n++; out.push(r);
+    });
+    return out;
+  }
+  function chart(series) {
+    const W = 300, H = 90, P = 8, lo = Math.min(...series), hi = Math.max(...series), span = Math.max(40, hi - lo);
+    const pts = series.map((v, i) => [P + (series.length === 1 ? 0 : i * (W - 2 * P) / (series.length - 1)), H - P - ((v - lo) / span) * (H - 2 * P)]);
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    const last = pts[pts.length - 1];
+    return `<svg id="ratingChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Rating history: from ${Math.round(series[0])} to ${Math.round(series[series.length - 1])}" style="width:100%;height:auto"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5" fill="var(--accent)"/></svg><div class="row between muted small"><span>low ${Math.round(lo)}</span><span>high ${Math.round(hi)}</span></div>`;
+  }
+
+  const BACKUP_PREFIXES = ['zugzwhale.', 'zw.'];
+  function exportProgress() {
+    const data = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (BACKUP_PREFIXES.some(p => k.startsWith(p))) data[k] = localStorage.getItem(k); } } catch (e) { }
+    window.ZW_EXTRAS.download('zugzwhale-backup-' + window.ZW_EXTRAS.stamp() + '.json', JSON.stringify({ app: 'zugzwhale', version: 1, data }, null, 1), 'application/json');
+  }
+  function importProgress(text) {
+    let o;
+    try { o = JSON.parse(text); } catch (e) { ZW.toast('That file is not a valid backup.'); return false; }
+    if (!o || o.app !== 'zugzwhale' || !o.data || typeof o.data !== 'object') { ZW.toast('That file is not a Zugzwhale backup.'); return false; }
+    let n = 0;
+    Object.keys(o.data).forEach(k => { if (BACKUP_PREFIXES.some(p => k.startsWith(p)) && typeof o.data[k] === 'string') { try { localStorage.setItem(k, o.data[k]); n++; } catch (e) { } } });
+    ZW.toast('Restored ' + n + ' items. Reloading…');
+    setTimeout(() => location.reload(), 900);
+    return true;
   }
 
   const GLY = { 1: ['♙', '♟'], 2: ['♘', '♞'], 3: ['♗', '♝'], 4: ['♖', '♜'], 5: ['♕', '♛'], 6: ['♔', '♚'] };
@@ -7270,6 +7373,8 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       `<p class="muted small">${o.n ? 'Best win: a bot rated ' + (o.bestElo || 'none yet') + '. Current streak: ' + o.streak + '.' : 'Finish a game in the Play tab and it is saved here automatically (this browser only).'}</p>`;
     p.appendChild(sum);
 
+    if (list.length >= 2) { const gc = el('div', 'card'); gc.id = 'careerGraph'; gc.innerHTML = '<h3>📈 Rating history</h3>' + chart(ratingSeries(list)); p.appendChild(gc); }
+
     const bots = ZW.BOTS.slice().sort((a, b) => a.elo - b.elo);
     const next = bots.find(b => !o.beaten[b.n]);
     const lad = el('div', 'card'); lad.id = 'careerLadder';
@@ -7309,13 +7414,22 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     });
     if (list.length) { const clr = el('button', 'ghost danger', 'Clear history'); clr.id = 'careerClear'; clr.onclick = () => { if (confirm('Delete all saved games and stats?')) { ZW.store.set('career', []); enter(); } }; hist.appendChild(clr); }
     p.appendChild(hist);
+    const bk = el('div', 'card'); bk.id = 'careerBackup';
+    bk.innerHTML = '<h3>💾 Backup</h3><p class="muted small">Your progress lives only in this browser. Save a backup file to keep it safe or move it to another device.</p>';
+    const brow = el('div', 'row wrap gap');
+    const be = el('button', '', '⬇ Export progress'); be.id = 'btnExport'; be.onclick = exportProgress;
+    const bi = el('button', 'ghost', '⬆ Import backup'); bi.id = 'btnImportBackup';
+    const fi = el('input'); fi.type = 'file'; fi.accept = 'application/json,.json'; fi.hidden = true; fi.id = 'backupFile';
+    bi.onclick = () => fi.click();
+    fi.onchange = () => { const f = fi.files && fi.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importProgress(String(r.result)); r.readAsText(f); };
+    brow.append(be, bi, fi); bk.appendChild(brow); p.appendChild(bk);
     ZW.setNames({ top: 'Career', bottom: 'Career', avTop: '🏆', avBottom: '🏆' });
     ZW.load('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { human: 0 });
     ZW.lock(true);
   }
 
   ZW.registerMode('career', { enter, exit() { } });
-  window.ZW_CAREER = { summarize, ACH, rating, cardCanvas };
+  window.ZW_CAREER = { summarize, ACH, rating, ratingSeries, cardCanvas, exportProgress, importProgress };
 })();
 </script>
 <script>
@@ -7327,7 +7441,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
 
   const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] };
-  const m = { pc: null, ch: null, role: '', state: 'idle', myColor: WHITE, myName: '', oppName: 'Opponent', game: null, chat: [], rematch: { me: false, opp: false }, drawOffered: false, unread: 0, ui: null, code: '' };
+  const m = { pc: null, ch: null, role: '', state: 'idle', myColor: WHITE, myName: '', oppName: 'Opponent', game: null, chat: [], rematch: { me: false, opp: false }, drawOffered: false, unread: 0, ui: null, code: '', tc: null, clk: [0, 0], turnStart: 0, hostTc: '', pendingMs: null, ticker: 0 };
 
   async function pack(obj) {
     const s = JSON.stringify(obj);
@@ -7365,6 +7479,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   function reset(keepUi) {
     try { if (m.ch) m.ch.close(); } catch (e) { }
     try { if (m.pc) m.pc.close(); } catch (e) { }
+    clearInterval(m.ticker); m.tc = null;
     m.pc = null; m.ch = null; m.state = 'idle'; m.role = ''; m.game = null; m.chat = []; m.rematch = { me: false, opp: false }; m.drawOffered = false; m.code = '';
     if (!keepUi) m.ui = null;
   }
@@ -7389,7 +7504,8 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     m.myColor = myColor;
     m.game = { pos: new C.Position(), moves: [], over: false, result: '' };
     m.rematch = { me: false, opp: false }; m.drawOffered = false;
-    if (announce) send({ t: 'start', color: 1 - myColor });
+    if (announce) send({ t: 'start', color: 1 - myColor, tc: m.hostTc || '' });
+    setupClock(announce ? m.hostTc : m.guestTc);
     if (ZW.S.mode === 'multi') showBoard();
     note('Game started — you are ' + (myColor === WHITE ? 'White' : 'Black') + '.');
     ZW.audio.play('start');
@@ -7398,15 +7514,17 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
 
   function onMsg(d) {
     if (d.t === 'hello') { m.oppName = String(d.name || 'Opponent').slice(0, 24); refresh(); }
-    else if (d.t === 'start' && m.role === 'guest') { startGame(d.color === WHITE ? WHITE : BLACK, false); }
+    else if (d.t === 'start' && m.role === 'guest') { m.guestTc = d.tc || ''; startGame(d.color === WHITE ? WHITE : BLACK, false); }
     else if (d.t === 'move' && m.game && !m.game.over) {
       const g = m.game;
       if (g.pos.turn === m.myColor) return;
       const mv = g.pos.parseUCI(String(d.uci));
       if (!mv) { note('Opponent sent an illegal move; ignored.'); return; }
+      m.pendingMs = typeof d.ms === 'number' ? d.ms : null;
       if (ZW.S.mode === 'multi') { ZW.playMove(d.uci, false); }
-      else { g.pos.makeMove(mv); g.moves.push(d.uci); m.unread++; ZW.toast('Opponent moved in Multiplayer.'); checkEnd(); }
+      else { g.pos.makeMove(mv); g.moves.push(d.uci); settleMove(1 - m.myColor); m.unread++; ZW.toast('Opponent moved in Multiplayer.'); checkEnd(); }
     }
+    else if (d.t === 'flag' && m.game && !m.game.over) { endGame(m.myColor === WHITE ? '1-0' : '0-1', 'Opponent ran out of time. You win!'); }
     else if (d.t === 'resign' && m.game && !m.game.over) { endGame(m.myColor === WHITE ? '1-0' : '0-1', 'Opponent resigned. You win!'); }
     else if (d.t === 'draw') { if (m.game && !m.game.over) { m.drawOffered = true; note('Opponent offers a draw.'); refresh(); } }
     else if (d.t === 'draw-yes') { if (m.game && !m.game.over) endGame('1/2-1/2', 'Draw agreed.'); }
@@ -7422,6 +7540,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     if (!m.game) return;
     m.game.over = true; m.game.result = result; m.game.text = text;
     ZW.S.over = true;
+    if (m.tc && ZW.S.mode === 'multi') showClocks(true);
     note(text);
     const mine = (result === '1-0' && m.myColor === WHITE) || (result === '0-1' && m.myColor === BLACK);
     ZW.audio.play(result === '1/2-1/2' ? 'draw' : mine ? 'win' : 'lose');
@@ -7440,7 +7559,8 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     if (!last) return;
     const byMe = last.mover === m.myColor;
     if (g.moves.length < hist.length) { g.moves.push(last.uci); if (g.pos.parseUCI(last.uci)) g.pos.makeMove(g.pos.parseUCI(last.uci)); }
-    if (byMe) send({ t: 'move', uci: last.uci });
+    settleMove(last.mover);
+    if (byMe) send({ t: 'move', uci: last.uci, ms: m.tc ? Math.round(m.clk[m.myColor]) : undefined });
     checkEnd();
     refresh();
   }
@@ -7455,6 +7575,42 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
       beforeMove: () => { if (!m.game || m.game.over || m.state !== 'connected') { ZW.toast('The game is not active.'); return false; } return true; },
       afterMove: onBoardMove
     });
+  }
+
+  function setupClock(tcv) {
+    clearInterval(m.ticker);
+    if (!tcv) { m.tc = null; showClocks(false); return; }
+    const [b, i] = tcv.split('+').map(Number);
+    m.tc = { base: b * 60000, inc: (i || 0) * 1000 };
+    m.clk = [m.tc.base, m.tc.base]; m.turnStart = performance.now();
+    m.ticker = setInterval(tickClock, 200); tickClock();
+  }
+  function settleMove(mover) {
+    if (!m.tc) { return; }
+    const now = performance.now();
+    if (mover === m.myColor) { m.clk[mover] = Math.max(0, m.clk[mover] - (now - m.turnStart)) + m.tc.inc; }
+    else if (m.pendingMs !== null) { m.clk[mover] = m.pendingMs; m.pendingMs = null; }
+    else { m.clk[mover] = Math.max(0, m.clk[mover] - (now - m.turnStart)) + m.tc.inc; }
+    m.turnStart = now;
+  }
+  const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function showClocks(on) {
+    const ct = $('clkTop'), cb = $('clkBottom');
+    if (!on) { ct.hidden = true; cb.hidden = true; return; }
+    const topIsOpp = ZW.S.human === WHITE ? !ZW.S.flipped : ZW.S.flipped;
+    const g = m.game, run = g && !g.over ? g.pos.turn : -1;
+    const left = (c) => m.clk[c] - (run === c ? performance.now() - m.turnStart : 0);
+    [[ct, topIsOpp ? 1 - m.myColor : m.myColor], [cb, topIsOpp ? m.myColor : 1 - m.myColor]].forEach(([e, c]) => {
+      e.hidden = false; e.textContent = fmt(left(c)); e.classList.toggle('run', run === c); e.classList.toggle('low', left(c) < 10000);
+    });
+  }
+  function tickClock() {
+    const g = m.game;
+    if (!m.tc || !g || g.over || m.state !== 'connected') { if (ZW.S.mode === 'multi' && m.tc) showClocks(true); return; }
+    const run = g.pos.turn, left = m.clk[run] - (performance.now() - m.turnStart);
+    if (run === m.myColor && left <= 0) { send({ t: 'flag' }); endGame(m.myColor === WHITE ? '0-1' : '1-0', 'You ran out of time.'); }
+    else if (run !== m.myColor && left <= -3000) { endGame(m.myColor === WHITE ? '1-0' : '0-1', 'Opponent ran out of time. You win!'); }
+    if (ZW.S.mode === 'multi') showClocks(true);
   }
 
   async function makePeer() {
@@ -7472,7 +7628,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
   async function createInvite() {
     if (!window.RTCPeerConnection) { setHint('This browser does not support peer-to-peer connections.'); return; }
     const pc = await makePeer();
-    m.role = 'host'; m.hostColor = m.ui.color.value; m.state = 'hosting';
+    m.role = 'host'; m.hostColor = m.ui.color.value; m.hostTc = m.ui.tc.value; m.state = 'hosting';
     const ch = pc.createDataChannel('chess'); wireChannel(ch);
     setHint('Creating your invite…');
     await pc.setLocalDescription(await pc.createOffer());
@@ -7555,6 +7711,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const host = el('div', 'card');
     host.innerHTML = '<label>Host a game</label>';
     const color = el('select'); color.id = 'mpColor'; color.setAttribute('aria-label', 'Your colour'); color.innerHTML = '<option value="w">I play White</option><option value="b">I play Black</option><option value="r">Random colour</option>';
+    const tcs = el('select'); tcs.id = 'mpTc'; tcs.setAttribute('aria-label', 'Time control'); tcs.innerHTML = '<option value="">No clock</option><option value="3+0">3 min</option><option value="5+0">5 min</option><option value="10+0">10 min</option><option value="15+10">15 min + 10 s</option>';
     const mk = el('button', 'primary', 'Create invite'); mk.id = 'mpCreate'; mk.type = 'button'; mk.onclick = () => createInvite();
     const hostBox = el('div'); hostBox.hidden = true;
     const invite = el('textarea'); invite.id = 'mpInvite'; invite.rows = 3; invite.readOnly = true; invite.setAttribute('aria-label', 'Invite code');
@@ -7566,7 +7723,7 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     const reply = el('textarea'); reply.id = 'mpReply'; reply.rows = 3; reply.placeholder = "Paste your friend's reply code here"; reply.setAttribute('aria-label', 'Reply code');
     const cn = el('button', 'primary', 'Connect'); cn.id = 'mpConnect'; cn.onclick = () => acceptReply();
     hostBox.append(invite, link, r1, reply, cn);
-    const hr = el('div', 'row wrap gap'); hr.append(color, mk);
+    const hr = el('div', 'row wrap gap'); hr.append(color, tcs, mk);
     host.append(hr, hostBox);
 
     const join = el('div', 'card');
@@ -7601,14 +7758,14 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     game.append(status, ctl, chat, cr);
     p.append(top, setup, game);
 
-    m.ui = { name: nm, hint, color, invite, link, hostBox, reply, setup, game, joinBox, answer, status, resign, draw, drawYes, rematch, send: sd, analyse, chat };
+    m.ui = { name: nm, hint, color, tc: tcs, invite, link, hostBox, reply, setup, game, joinBox, answer, status, resign, draw, drawYes, rematch, send: sd, analyse, chat };
     if (m.code && m.role === 'host') { invite.value = m.code; hostBox.hidden = false; link.value = location.href.split('#')[0] + '#join=' + m.code; }
     m.unread = 0;
     if (m.game) showBoard(); else { ZW.load(C.START_FEN, { human: WHITE }); ZW.lock(true); ZW.setNames({ top: 'Opponent', bottom: 'You', avTop: '🧑', avBottom: '🙂' }); }
     drawChat(); refresh();
   }
 
-  ZW.registerMode('multi', { enter, exit() { m.ui = null; } });
+  ZW.registerMode('multi', { enter, exit() { m.ui = null; if (m.tc) { $('clkTop').hidden = true; $('clkBottom').hidden = true; } } });
   window.addEventListener('load', () => {
     const h = location.hash || '';
     if (h.startsWith('#join=')) {
@@ -7618,6 +7775,550 @@ window.ZW_BOTS = [{"id":"b1","n":1,"name":"Plankton","avatar":"🦠","blurb":"Dr
     }
   });
   window.ZW_MULTI = { m, pack, unpack };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess, { $ } = ZW;
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  const DURATION = 180000, MAX_STRIKES = 3;
+  const st = { run: false, queue: [], cur: null, score: 0, strikes: 0, end: 0, timer: 0, token: 0, rating0: 0, done: false };
+
+  const rating = () => ZW.store.get('puzrating', 1000);
+  const setRating = (r) => ZW.store.set('puzrating', Math.round(r));
+  const best = () => ZW.store.get('rushbest', 0);
+  function applyElo(p, solved) {
+    const r = rating(), e = 1 / (1 + Math.pow(10, (p.rating - r) / 400));
+    setRating(r + 20 * ((solved ? 1 : 0) - e));
+  }
+  function pool() { return (window.ZW_PUZZLES || []).filter(p => p.moves === 1).slice().sort((a, b) => a.rating - b.rating); }
+
+  function lobby(msg) {
+    const p = $('pane-rush'); p.innerHTML = '';
+    const card = el('div', 'card');
+    card.innerHTML = '<h3>⚡ Puzzle Rush</h3><p class="lead">Solve as many puzzles as you can in 3 minutes. Three mistakes and you are out. Puzzles get harder as you go.</p>' +
+      `<div class="stats"><div class="stat"><b id="rushBest">${best()}</b><span>best score</span></div><div class="stat"><b id="puzRating">${rating()}</b><span>puzzle rating</span></div></div>`;
+    p.appendChild(card);
+    if (msg) p.appendChild(el('div', 'msg good', msg));
+    const b = el('button', 'primary', st.done ? '↻ Play again' : '▶ Start rush'); b.id = 'rushStart'; b.onclick = start;
+    p.appendChild(b);
+    p.appendChild(el('p', 'muted small', 'Your puzzle rating is a rough estimate based on the rated puzzles in this site; it is not an official rating.'));
+    ZW.lock(true);
+  }
+
+  function hud() {
+    const p = $('pane-rush'); p.innerHTML = '';
+    const bar = el('div', 'card');
+    bar.innerHTML = `<div class="stats"><div class="stat"><b id="rushScore">${st.score}</b><span>solved</span></div><div class="stat"><b id="rushTime">0:00</b><span>time</span></div><div class="stat"><b id="rushStrikes">${'❌'.repeat(st.strikes) || '–'}</b><span>strikes</span></div></div>`;
+    p.appendChild(bar);
+    const q = el('p', 'lead', ''); q.id = 'rushPrompt'; p.appendChild(q);
+    const gu = el('button', 'ghost', 'Give up'); gu.id = 'rushQuit'; gu.onclick = () => finish('You gave up.'); p.appendChild(gu);
+  }
+  function tick() {
+    const left = Math.max(0, st.end - performance.now());
+    const t = $('rushTime'); if (t) { const s = Math.ceil(left / 1000); t.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+    if (left <= 0) finish('Time is up!');
+  }
+  function start() {
+    st.token++; st.queue = pool(); st.score = 0; st.strikes = 0; st.run = true; st.done = false; st.rating0 = rating();
+    st.end = performance.now() + DURATION; clearInterval(st.timer); st.timer = setInterval(tick, 200);
+    hud(); next(); tick();
+  }
+  function next() {
+    st.cur = st.queue.shift();
+    if (!st.cur) { finish('You solved every puzzle in the set!'); return; }
+    const turn = new C.Position(st.cur.fen).turn;
+    ZW.load(st.cur.fen, { human: turn, flipped: turn === C.BLACK });
+    ZW.setNames({ top: 'Puzzle Rush', bottom: 'You (' + (turn === C.BLACK ? 'Black' : 'White') + ')', avTop: '⚡', avBottom: '🙂' });
+    ZW.lock(false);
+    ZW.setHooks({ beforeMove, afterMove });
+    const q = $('rushPrompt'); if (q) q.textContent = (turn === C.BLACK ? 'Black' : 'White') + ' to move — ' + (st.cur.theme === 'mate1' ? 'mate in 1' : 'win material');
+  }
+  function isSolution(m) {
+    const pos = ZW.S.pos, z = st.cur;
+    if (z.theme === 'mate1') { pos.makeMove(m); const ok = pos.status().reason === 'checkmate'; pos.unmake(); return ok; }
+    return pos.toUCI(m) === z.line[0];
+  }
+  function beforeMove(m) {
+    if (!st.run) return false;
+    if (isSolution(m)) return true;
+    applyElo(st.cur, false);
+    st.strikes++; ZW.audio.play('wrong');
+    const s = $('rushStrikes'); if (s) s.textContent = '❌'.repeat(st.strikes);
+    if (st.strikes >= MAX_STRIKES) { setTimeout(() => finish('Three strikes.'), 50); return false; }
+    ZW.toast('Not the move. Next puzzle…');
+    const tok = st.token; ZW.lock(true);
+    setTimeout(() => { if (tok === st.token && st.run) next(); }, 500);
+    return false;
+  }
+  function afterMove(m, byHuman) {
+    if (!byHuman || !st.run) return;
+    applyElo(st.cur, true);
+    st.score++; const sc = $('rushScore'); if (sc) sc.textContent = st.score;
+    ZW.audio.play('correct'); ZW.lock(true);
+    const tok = st.token;
+    setTimeout(() => { if (tok === st.token && st.run) next(); }, 350);
+  }
+  function finish(why) {
+    if (!st.run) return;
+    st.run = false; st.done = true; clearInterval(st.timer); st.token++;
+    const newBest = st.score > best();
+    if (newBest) ZW.store.set('rushbest', st.score);
+    const diff = rating() - st.rating0;
+    ZW.lock(true);
+    ZW.audio.play(newBest ? 'win' : 'draw');
+    if (newBest && window.ZW_EXTRAS) window.ZW_EXTRAS.confetti();
+    lobby(`${why} You solved ${st.score}. ${newBest ? 'New best! 🎉 ' : ''}Puzzle rating ${rating()} (${diff >= 0 ? '+' : ''}${diff}).`);
+  }
+
+  ZW.registerMode('rush', {
+    enter() { st.run = false; st.done = false; ZW.load('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { human: 0 }); ZW.setNames({ top: 'Puzzle Rush', bottom: 'You', avTop: '⚡', avBottom: '🙂' }); lobby(); },
+    exit() { st.run = false; st.token++; clearInterval(st.timer); }
+  });
+  window.ZW_RUSH = { st, rating, applyElo, pool };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess, S = ZW.S, { $ } = ZW;
+  const WHITE = C.WHITE, BLACK = C.BLACK;
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  const GL = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙', k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+  const ed = { grid: [], turn: 'w', castle: { K: true, Q: true, k: true, q: true }, tool: 'P', ok: true };
+  let ui = null, handler = null;
+
+  function fromFen(fen) {
+    ed.grid = new Array(64).fill('');
+    const parts = fen.split(' ');
+    parts[0].split('/').forEach((row, i) => {
+      let f = 0;
+      for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { ed.grid[(7 - i) * 8 + f] = ch; f++; } }
+    });
+    ed.turn = parts[1] || 'w';
+    const c = parts[2] || '-';
+    ed.castle = { K: c.includes('K'), Q: c.includes('Q'), k: c.includes('k'), q: c.includes('q') };
+  }
+  function toFen() {
+    const rows = [];
+    for (let r = 7; r >= 0; r--) {
+      let row = '', run = 0;
+      for (let f = 0; f < 8; f++) { const p = ed.grid[r * 8 + f]; if (!p) run++; else { if (run) { row += run; run = 0; } row += p; } }
+      if (run) row += run; rows.push(row);
+    }
+    const g = ed.grid; let c = '';
+    if (ed.castle.K && g[4] === 'K' && g[7] === 'R') c += 'K';
+    if (ed.castle.Q && g[4] === 'K' && g[0] === 'R') c += 'Q';
+    if (ed.castle.k && g[60] === 'k' && g[63] === 'r') c += 'k';
+    if (ed.castle.q && g[60] === 'k' && g[56] === 'r') c += 'q';
+    return rows.join('/') + ' ' + ed.turn + ' ' + (c || '-') + ' - 0 1';
+  }
+  function refresh() {
+    const fen = toFen();
+    try {
+      ZW.load(fen, { human: ed.turn === 'w' ? WHITE : BLACK, flipped: S.flipped });
+      ZW.lock(true);
+      ed.ok = true; ui.msg.textContent = ''; ui.fen.value = fen;
+      ZW.setNames({ top: 'Position editor', bottom: 'Position editor', avTop: '✏️', avBottom: '✏️' });
+    } catch (e) {
+      ed.ok = false; ui.msg.textContent = 'Illegal position: ' + e.message.replace(/^Invalid FEN: /, '') + '. Change the side to move or move a piece.'; ui.fen.value = fen;
+    }
+  }
+  function place(idx) {
+    const t = ed.tool, g = ed.grid, rank = idx >> 3;
+    if (t === 'x') { if (/[Kk]/.test(g[idx])) { ZW.toast('Each side needs a king, so it cannot be erased. Place it elsewhere to move it.'); return; } g[idx] = ''; }
+    else {
+      if (/[Pp]/.test(t) && (rank === 0 || rank === 7)) { ZW.toast('Pawns cannot stand on the first or last rank.'); return; }
+      if (/[Kk]/.test(t)) { const i = g.indexOf(t); if (i >= 0) g[i] = ''; }
+      g[idx] = (g[idx] === t) ? '' : t;
+      if (/[Kk]/.test(g[idx] === '' ? t : '') && g[idx] === '') { g[idx] = t; }
+    }
+    refresh();
+  }
+  function onClick(e) {
+    const r = $('board').getBoundingClientRect();
+    const vc = Math.floor((e.clientX - r.left) / (r.width / 8)), vr = Math.floor((e.clientY - r.top) / (r.height / 8));
+    if (vc < 0 || vc > 7 || vr < 0 || vr > 7) return;
+    const rank = S.flipped ? vr : 7 - vr, file = S.flipped ? 7 - vc : vc;
+    place(rank * 8 + file);
+  }
+  function build(p) {
+    p.innerHTML = '';
+    const c = el('div', 'card');
+    c.innerHTML = '<h3>✏️ Position editor</h3><p class="muted small">Pick a piece, then click squares on the board. Click a piece again with the same tool to remove it. Both kings are required.</p>';
+    const pal = el('div', 'edpal'); pal.id = 'edPalette';
+    'KQRBNPkqrbnp'.split('').forEach(ch => {
+      const b = el('button', ch === ed.tool ? 'on' : '', GL[ch]); b.type = 'button'; b.dataset.tool = ch; b.setAttribute('aria-label', (ch === ch.toUpperCase() ? 'White ' : 'Black ') + { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }[ch.toLowerCase()]);
+      b.onclick = () => { ed.tool = ch; pal.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+      pal.appendChild(b);
+    });
+    const er = el('button', '', '🧽'); er.type = 'button'; er.dataset.tool = 'x'; er.setAttribute('aria-label', 'Eraser'); er.onclick = () => { ed.tool = 'x'; pal.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === er)); };
+    pal.appendChild(er);
+    const row1 = el('div', 'row wrap gap');
+    row1.innerHTML = '<label>Side to move <select id="edTurn"><option value="w">White</option><option value="b">Black</option></select></label>';
+    const cast = el('div', 'row wrap gap');
+    cast.innerHTML = ['K', 'Q', 'k', 'q'].map(k => `<label class="switch"><input type="checkbox" data-c="${k}" checked><span>${{ K: 'White O-O', Q: 'White O-O-O', k: 'Black O-O', q: 'Black O-O-O' }[k]}</span></label>`).join('');
+    const msg = el('p', 'small'); msg.id = 'edMsg'; msg.style.color = 'var(--bad, #ff9a9a)';
+    const fen = el('input'); fen.id = 'edFen'; fen.type = 'text'; fen.readOnly = true; fen.setAttribute('aria-label', 'FEN'); fen.style.width = '100%';
+    const row2 = el('div', 'row wrap gap controls');
+    const mk = (t, id, f, cls) => { const b = el('button', cls || '', t); b.id = id; b.type = 'button'; b.onclick = f; row2.appendChild(b); return b; };
+    mk('Start position', 'edStart', () => { fromFen(C.START_FEN); sync(); refresh(); });
+    mk('Clear', 'edClear', () => { fromFen('4k3/8/8/8/8/8/8/4K3 w - - 0 1'); sync(); refresh(); });
+    mk('⇅ Flip', 'edFlip', () => ZW.flip());
+    mk('📊 Analyse', 'edAnalyse', () => { if (!ed.ok) { ZW.toast('Fix the position first.'); return; } ZW.analysisSeed = { startFen: toFen(), moves: [] }; ZW.setMode('analysis'); }, 'primary');
+    mk('▶ Play as White', 'edPlayW', () => playHere(WHITE));
+    mk('▶ Play as Black', 'edPlayB', () => playHere(BLACK));
+    c.append(pal, row1, cast, msg, fen, row2);
+    p.appendChild(c);
+    ui = { msg, fen };
+    function sync() { $('edTurn').value = ed.turn; cast.querySelectorAll('input').forEach(i => { i.checked = !!ed.castle[i.dataset.c]; }); }
+    $('edTurn').onchange = (e) => { ed.turn = e.target.value; refresh(); };
+    cast.querySelectorAll('input').forEach(i => { i.onchange = () => { ed.castle[i.dataset.c] = i.checked; refresh(); }; });
+    sync();
+  }
+  function playHere(color) {
+    if (!ed.ok) { ZW.toast('Fix the position first.'); return; }
+    const pos = new C.Position(toFen());
+    if (pos.status().over) { ZW.toast('That position is already game over.'); return; }
+    ZW.playFrom([], color, toFen());
+  }
+  ZW.registerMode('editor', {
+    enter() {
+      const seed = ZW.editorSeed; ZW.editorSeed = null;
+      if (seed) fromFen(seed.fen); else if (!ed.grid.length) fromFen(C.START_FEN);
+      build($('pane-editor'));
+      handler = onClick; $('board').addEventListener('click', handler);
+      refresh();
+    },
+    exit() { if (handler) $('board').removeEventListener('click', handler); handler = null; ui = null; }
+  });
+  window.ZW_EDITOR = { ed, toFen, fromFen };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess, { $ } = ZW;
+  const WHITE = C.WHITE;
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  const st = { moves: [], over: false, text: '', autoflip: true, startFen: C.START_FEN };
+  let ui = null;
+
+  function show() {
+    ZW.loadLine(st.startFen, st.moves, { human: undefined });
+    ZW.S.human = ZW.S.pos.turn;
+    ZW.S.over = st.over;
+    ZW.lock(false);
+    ZW.setNames({ top: ZW.S.pos.turn === WHITE ? 'Black' : 'White', bottom: ZW.S.pos.turn === WHITE ? 'White' : 'Black', avTop: '👤', avBottom: '👤' });
+    ZW.setHooks({ beforeMove: () => { if (st.over) { ZW.toast('The game is over.'); return false; } return true; }, afterMove: onMove });
+    if (st.autoflip) ZW.flip(ZW.S.pos.turn !== WHITE);
+    draw();
+  }
+  function onMove() {
+    const h = ZW.S.history, last = h[h.length - 1];
+    if (!last) return;
+    st.moves = h.map(x => x.uci);
+    const stt = ZW.S.pos.status();
+    if (stt.over) { st.over = true; st.text = stt.reason === 'checkmate' ? 'Checkmate — ' + (ZW.S.pos.turn === WHITE ? 'Black' : 'White') + ' wins! 🎉' : 'Draw by ' + stt.reason + '.'; ZW.S.over = true; ZW.sounds.end(); }
+    ZW.S.human = ZW.S.pos.turn;
+    if (st.autoflip) ZW.flip(ZW.S.pos.turn !== WHITE);
+    draw();
+  }
+  function draw() {
+    if (!ui) return;
+    const t = ZW.S.pos.turn === WHITE ? 'White' : 'Black';
+    ui.status.textContent = st.over ? st.text : t + ' to move' + (ZW.S.pos.inCheck() ? ' — check!' : '');
+    ui.status.dataset.kind = st.over ? 'info' : ZW.S.pos.inCheck() ? 'check' : 'info';
+    ui.list.innerHTML = '';
+    const sans = ZW.S.history.map(h => h.san);
+    const p = el('p', 'small', sans.map((s, i) => (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + s).join(' ') || 'No moves yet.');
+    ui.list.appendChild(p);
+  }
+  function newGame() { st.moves = []; st.over = false; st.text = ''; st.startFen = C.START_FEN; show(); }
+
+  ZW.registerMode('local', {
+    enter() {
+      const p = $('pane-local'); p.innerHTML = '';
+      const c = el('div', 'card');
+      c.innerHTML = '<h3>👥 Pass and play</h3><p class="muted small">Two people, one device. Take turns on the same board. Moves are checked, so illegal moves are refused.</p>';
+      const status = el('div', 'status'); status.id = 'localStatus';
+      const list = el('div', 'card'); list.id = 'localMoves';
+      const row = el('div', 'row wrap gap controls');
+      const mk = (t, id, f, cls) => { const b = el('button', cls || '', t); b.id = id; b.type = 'button'; b.onclick = f; row.appendChild(b); return b; };
+      mk('↶ Undo', 'localUndo', () => { if (!ZW.S.history.length) return; st.over = false; ZW.undoOne(); st.moves = ZW.S.history.map(h => h.uci); ZW.S.human = ZW.S.pos.turn; ZW.S.over = false; if (st.autoflip) ZW.flip(ZW.S.pos.turn !== WHITE); draw(); });
+      mk('🤝 Draw', 'localDraw', () => { if (st.over) return; st.over = true; st.text = 'Draw agreed.'; ZW.S.over = true; draw(); });
+      mk('🏳 White resigns', 'localResW', () => { if (st.over) return; st.over = true; st.text = 'White resigned — Black wins.'; ZW.S.over = true; draw(); }, 'danger');
+      mk('🏳 Black resigns', 'localResB', () => { if (st.over) return; st.over = true; st.text = 'Black resigned — White wins.'; ZW.S.over = true; draw(); }, 'danger');
+      mk('⇅ Flip', 'localFlip', () => ZW.flip());
+      mk('New game', 'localNew', newGame, 'primary');
+      mk('⬇ PGN', 'localPgn', () => { if (!st.moves.length) { ZW.toast('Play a move first.'); return; } window.ZW_EXTRAS.download('zugzwhale-local-' + window.ZW_EXTRAS.stamp() + '.pgn', window.ZW_EXTRAS.pgnFromMoves(st.startFen, st.moves, { White: 'Player 1', Black: 'Player 2' }), 'application/x-chess-pgn'); }, 'ghost');
+      mk('📊 Analyse', 'localAnalyse', () => { if (!st.moves.length) { ZW.toast('Play a move first.'); return; } ZW.analysisSeed = { startFen: st.startFen, moves: st.moves.slice() }; ZW.setMode('analysis'); }, 'ghost');
+      const af = el('label', 'switch'); af.innerHTML = '<input type="checkbox" id="localAuto" checked><span>Turn the board after each move</span>';
+      c.append(status, list, row, af);
+      p.appendChild(c);
+      ui = { status, list };
+      af.querySelector('input').onchange = (e) => { st.autoflip = e.target.checked; if (st.autoflip) ZW.flip(ZW.S.pos.turn !== WHITE); };
+      show();
+    },
+    exit() { ui = null; }
+  });
+  window.ZW_LOCAL = { st };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const ZW = window.ZW, C = ZW.Chess, S = ZW.S, LOOK = window.ZW_LOOK, { $ } = ZW;
+  const WHITE = C.WHITE, BLACK = C.BLACK;
+  const boardEl = $('board');
+  const wrap = boardEl.parentNode;
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  const NS = 'http://www.w3.org/2000/svg';
+
+  const marks = new Map();
+  const layers = { engine: [] };
+  const COLORS = { g: 'rgba(80,200,120,.85)', r: 'rgba(230,80,80,.85)', b: 'rgba(80,140,230,.85)', e: 'rgba(255,200,60,.9)' };
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'arrows'); svg.setAttribute('viewBox', '0 0 8 8'); svg.setAttribute('aria-hidden', 'true');
+  wrap.appendChild(svg);
+
+  function center(sq) {
+    const r = sq >> 4, f = sq & 7;
+    const vr = S.flipped ? r : 7 - r, vc = S.flipped ? 7 - f : f;
+    return [vc + 0.5, vr + 0.5];
+  }
+  function drawArrow(from, to, color) {
+    const [x1, y1] = center(from), [x2, y2] = center(to);
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const head = 0.34, sx = x1 + ux * 0.22, sy = y1 + uy * 0.22, ex = x2 - ux * head * 0.9, ey = y2 - uy * head * 0.9;
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', sx); line.setAttribute('y1', sy); line.setAttribute('x2', ex); line.setAttribute('y2', ey);
+    line.setAttribute('stroke', color); line.setAttribute('stroke-width', '0.16'); line.setAttribute('stroke-linecap', 'round');
+    const px = -uy, py = ux;
+    const tri = document.createElementNS(NS, 'polygon');
+    tri.setAttribute('points', [[x2, y2], [ex + px * 0.2, ey + py * 0.2], [ex - px * 0.2, ey - py * 0.2]].map(p => p.join(',')).join(' '));
+    tri.setAttribute('fill', color);
+    svg.append(line, tri);
+  }
+  function drawCircle(sq, color) {
+    const [x, y] = center(sq);
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', '0.44'); c.setAttribute('fill', 'none'); c.setAttribute('stroke', color); c.setAttribute('stroke-width', '0.09');
+    svg.appendChild(c);
+  }
+  function redraw() {
+    svg.style.left = boardEl.offsetLeft + 'px'; svg.style.top = boardEl.offsetTop + 'px';
+    svg.style.width = boardEl.offsetWidth + 'px'; svg.style.height = boardEl.offsetHeight + 'px';
+    svg.innerHTML = '';
+    layers.engine.forEach(a => drawArrow(a.from, a.to, a.color || COLORS.e));
+    marks.forEach(m => { if (m.from === m.to) drawCircle(m.from, m.color); else drawArrow(m.from, m.to, m.color); });
+  }
+  const arrows = {
+    set(name, list) { layers[name] = list || []; redraw(); },
+    clearUser() { if (marks.size) { marks.clear(); redraw(); } },
+    count: () => marks.size,
+    redraw
+  };
+  const sqOf = (e) => {
+    const r = boardEl.getBoundingClientRect();
+    const vc = Math.floor((e.clientX - r.left) / (r.width / 8)), vr = Math.floor((e.clientY - r.top) / (r.height / 8));
+    if (vc < 0 || vc > 7 || vr < 0 || vr > 7) return -1;
+    const rank = S.flipped ? vr : 7 - vr, file = S.flipped ? 7 - vc : vc;
+    return rank * 16 + file;
+  };
+  let dragFrom = -1, dragColor = COLORS.g;
+  boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+  boardEl.addEventListener('mousedown', (e) => {
+    if (e.button === 2) { dragFrom = sqOf(e); dragColor = e.shiftKey ? COLORS.r : (e.altKey || e.ctrlKey) ? COLORS.b : COLORS.g; e.preventDefault(); }
+    else if (e.button === 0 && marks.size) { marks.clear(); redraw(); }
+  });
+  document.addEventListener('mouseup', (e) => {
+    if (e.button !== 2 || dragFrom < 0) return;
+    const to = sqOf(e); const from = dragFrom; dragFrom = -1;
+    if (to < 0) return;
+    const key = from * 128 + to;
+    if (marks.has(key)) marks.delete(key); else marks.set(key, { from, to, color: dragColor });
+    redraw();
+  });
+  window.addEventListener('resize', redraw);
+
+  const live = el('div', 'sr-only'); live.id = 'srLive'; live.setAttribute('aria-live', 'polite'); live.setAttribute('role', 'status');
+  document.body.appendChild(live);
+
+  const form = el('form', 'moveentry');
+  form.innerHTML = '<input id="moveInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a move: e4, Nf3, O-O" aria-label="Type a move"><button type="submit" id="moveGo">Go</button>';
+  $('barBottom').after(form);
+  const inp = form.querySelector('input');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const txt = inp.value.trim().replace(/0/g, 'O');
+    if (!txt) return;
+    const pos = S.pos;
+    let m = null;
+    try { m = pos.parseSAN(txt) || pos.parseUCI(txt.toLowerCase()); } catch (x) { m = null; }
+    if (!m) { ZW.toast('Not a legal move here: ' + txt); ZW.audio.play('illegal'); return; }
+    const ok = window.__zw.attemptHumanMove(C.mFrom(m), C.mTo(m));
+    if (!ok) { return; }
+    if (S.pendingPromo) {
+      const want = { [C.Q]: 'queen', [C.R]: 'rook', [C.B]: 'bishop', [C.N]: 'knight' }[C.mPromo(m)] || 'queen';
+      const b = [...document.querySelectorAll('#promoChoices button')].find(x => (x.getAttribute('aria-label') || '').includes(want));
+      if (b) b.click();
+    }
+    inp.value = '';
+  });
+
+  function download(name, text, type) {
+    const blob = new Blob([text], { type: type || 'text/plain' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function stamp() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  function pgnFromMoves(startFen, ucis, headers) {
+    const p = new C.Position(startFen), parts = [];
+    let n = 0;
+    for (const u of ucis) {
+      const m = p.parseUCI(u); if (!m) break;
+      if (p.turn === WHITE) parts.push(p.fullmove + '.'); else if (n === 0) parts.push(p.fullmove + '...');
+      parts.push(p.toSAN(m)); p.makeMove(m); n++;
+    }
+    const st = p.status();
+    const result = st.over ? (st.result || '1/2-1/2') : '*';
+    const h = Object.assign({ Event: 'Zugzwhale game', Site: 'Zugzwhale Chess', Date: stamp().replace(/-/g, '.'), White: 'White', Black: 'Black', Result: result }, headers || {});
+    let out = Object.keys(h).map(k => `[${k} "${h[k]}"]`).join('\n') + '\n';
+    if (startFen !== C.START_FEN) out += `[SetUp "1"]\n[FEN "${startFen}"]\n`;
+    return out + '\n' + parts.join(' ') + (result !== '*' ? ' ' + result : '') + '\n';
+  }
+
+  const GLY = { 1: '♟', 2: '♞', 3: '♝', 4: '♜', 5: '♛', 6: '♚' };
+  function boardCanvas(fen, flipped) {
+    const pos = new C.Position(fen), SZ = 80, M = 26, W = SZ * 8 + M * 2;
+    const c = document.createElement('canvas'); c.width = W; c.height = W;
+    const x = c.getContext('2d');
+    const cs = getComputedStyle(document.documentElement);
+    const light = (cs.getPropertyValue('--light-sq') || '#e6dcc0').trim(), dark = (cs.getPropertyValue('--dark-sq') || '#4f8a8b').trim();
+    x.fillStyle = '#0b2a3a'; x.fillRect(0, 0, W, W);
+    x.font = '14px system-ui, sans-serif'; x.fillStyle = '#9fe3f0'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const rank = flipped ? r : 7 - r, file = flipped ? 7 - f : f;
+      x.fillStyle = (rank + file) % 2 ? light : dark; x.fillRect(M + f * SZ, M + r * SZ, SZ, SZ);
+      const pc = pos.board[rank * 16 + file];
+      if (pc) {
+        const white = (pc >> 3) === WHITE;
+        x.font = '62px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.lineWidth = 3; x.strokeStyle = white ? '#111' : '#eee'; x.fillStyle = white ? '#fff' : '#111';
+        const ch = GLY[pc & 7];
+        x.strokeText(ch, M + f * SZ + SZ / 2, M + r * SZ + SZ / 2 + 4); x.fillText(ch, M + f * SZ + SZ / 2, M + r * SZ + SZ / 2 + 4);
+      }
+    }
+    x.font = '14px system-ui, sans-serif'; x.fillStyle = '#9fe3f0'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let i = 0; i < 8; i++) {
+      const fl = 'abcdefgh'[flipped ? 7 - i : i], rk = String(flipped ? i + 1 : 8 - i);
+      x.fillText(fl, M + i * SZ + SZ / 2, W - M / 2); x.fillText(rk, M / 2, M + i * SZ + SZ / 2);
+    }
+    return c;
+  }
+  function downloadBoard(fen, flipped) {
+    boardCanvas(fen || S.pos.getFen(), flipped === undefined ? S.flipped : flipped).toBlob((b) => {
+      if (!b) { ZW.toast('Could not make the image.'); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'zugzwhale-board.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      ZW.toast('Board image saved.');
+    }, 'image/png');
+  }
+
+  const ctlRows = document.querySelectorAll('[data-panel="play"] .controls');
+  const row2 = ctlRows[ctlRows.length - 1];
+  if (row2) {
+    const b1 = el('button', 'ghost', '⬇ Download PGN'); b1.id = 'btnDlPgn'; b1.onclick = () => { if (!S.history.length) { ZW.toast('Play a move first.'); return; } download('zugzwhale-' + stamp() + '.pgn', window.__zw.pgn(), 'application/x-chess-pgn'); };
+    const b2 = el('button', 'ghost', '🖼 Board image'); b2.id = 'btnBoardImg'; b2.onclick = () => downloadBoard();
+    row2.append(b1, b2);
+  }
+
+  const oddsRow = el('div');
+  oddsRow.innerHTML = '<label for="oddsSelect" style="margin-top:10px">Handicap (odds)</label><select id="oddsSelect" aria-label="Handicap"><option value="">Even game</option><option value="b:q">Bot plays without its queen</option><option value="b:r">Bot plays without a rook</option><option value="b:n">Bot plays without a knight</option><option value="b:f">Bot plays without its f-pawn</option><option value="h:q">I play without my queen</option><option value="h:r">I play without a rook</option><option value="h:n">I play without a knight</option><option value="h:f">I play without my f-pawn</option></select>';
+  const tcSel = $('tcSelect'); if (tcSel) tcSel.after(oddsRow);
+  function oddsFen(spec, human) {
+    const who = spec[0] === 'b' ? 1 - human : human, what = spec[2];
+    let blk = 'rnbqkbnr', wht = 'RNBQKBNR', bp = 'pppppppp', wp = 'PPPPPPPP', cast = 'KQkq';
+    const strip = (row, ch, isBlack) => {
+      if (ch === 'q') return row.replace(isBlack ? 'q' : 'Q', '1');
+      if (ch === 'n') return row.replace(isBlack ? 'n' : 'N', '1');
+      return row;
+    };
+    if (what === 'q' || what === 'n') { if (who === BLACK) blk = strip(blk, what, true); else wht = strip(wht, what, false); }
+    if (what === 'r') { if (who === BLACK) { blk = '1' + blk.slice(1); cast = cast.replace('q', ''); } else { wht = '1' + wht.slice(1); cast = cast.replace('Q', ''); } }
+    if (what === 'f') { if (who === BLACK) bp = 'ppppp1pp'; else wp = 'PPPPP1PP'; }
+    return `${blk}/${bp}/8/8/8/8/${wp}/${wht} w ${cast || '-'} - 0 1`;
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('#newWhite,#newBlack,#newRandom');
+    const sel = $('oddsSelect');
+    if (!b || !sel || !sel.value) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const human = b.id === 'newWhite' ? WHITE : b.id === 'newBlack' ? BLACK : (Math.random() < 0.5 ? WHITE : BLACK);
+    if (S.tc) ZW.toast('Handicap games are untimed.');
+    ZW.playFrom([], human, oddsFen(sel.value, human));
+  }, true);
+
+  const botCard = $('botCurrent') && $('botCurrent').parentNode;
+  if (botCard) {
+    const mr = el('div', 'matchrow');
+    mr.innerHTML = '<button type="button" id="btnMatch" title="Pick a bot close to your rating">🎯 Match me</button><input type="range" id="eloSlider" min="250" max="2500" step="25" aria-label="Opponent strength (Elo)"><span id="eloVal" class="muted small"></span>';
+    const list = $('botList'); botCard.insertBefore(mr, list);
+    const slider = mr.querySelector('#eloSlider'), val = mr.querySelector('#eloVal');
+    const nearest = (elo) => ZW.BOTS.reduce((a, b) => Math.abs(b.elo - elo) < Math.abs(a.elo - elo) ? b : a);
+    const pick = (b) => { const row = list.querySelector('[data-bot="' + b.n + '"]'); if (row) row.click(); };
+    const sync = () => { const b = ZW.botOf(S.level); slider.value = b.elo; val.textContent = '≈ ' + b.elo; };
+    slider.addEventListener('input', () => { const b = nearest(+slider.value); val.textContent = '≈ ' + slider.value + ' → ' + b.name; pick(b); });
+    mr.querySelector('#btnMatch').onclick = () => {
+      const r = window.ZW_CAREER ? window.ZW_CAREER.rating(ZW.store.get('career', [])) : 800;
+      const b = nearest(r); pick(b); slider.value = b.elo; val.textContent = 'rating ' + r + ' → ' + b.name;
+      ZW.toast('Matched you with ' + b.name + ' (Elo ' + b.elo + ').');
+    };
+    setTimeout(sync, 0);
+  }
+
+  let lastFen = S.pos.getFen(), lastLen = S.history.length, lastFlip = S.flipped, lastCareer = ZW.store.get('career', []).length;
+  function confetti() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas'); cv.className = 'confetti'; cv.width = innerWidth; cv.height = innerHeight; document.body.appendChild(cv);
+    const x = cv.getContext('2d'), cols = ['#62e6d4', '#ffd166', '#ef476f', '#8ecae6', '#b8f2a1'];
+    const ps = Array.from({ length: 140 }, () => ({ x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * 0.4, vx: (Math.random() - 0.5) * 4, vy: 2 + Math.random() * 4, s: 5 + Math.random() * 6, c: cols[(Math.random() * cols.length) | 0], r: Math.random() * 6 }));
+    const t0 = performance.now();
+    (function step(t) {
+      x.clearRect(0, 0, cv.width, cv.height);
+      ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.r += 0.15; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * 0.6); x.restore(); });
+      if (t - t0 < 2800) requestAnimationFrame(step); else cv.remove();
+    })(t0);
+  }
+  function announce() {
+    const h = S.history, n = h.length;
+    if (n > lastLen && n > 0 && lastLen >= 0) {
+      const last = h[n - 1], mover = S.pos.turn === WHITE ? 'Black' : 'White';
+      live.textContent = mover + ' played ' + last.san + (S.pos.status().reason === 'checkmate' ? '. Checkmate.' : S.pos.inCheck() ? '. Check.' : '') + '.';
+      if (LOOK.settings.haptics && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { } }
+    }
+    lastLen = n;
+  }
+  setInterval(() => {
+    const fen = S.pos.getFen();
+    if (fen !== lastFen) { lastFen = fen; if (marks.size) { marks.clear(); } announce(); redraw(); }
+    else if (S.flipped !== lastFlip) redraw();
+    lastFlip = S.flipped;
+    form.hidden = !!S.locked || S.mode === 'career' || S.mode === 'review' || S.mode === 'rush';
+    const cl = ZW.store.get('career', []);
+    if (cl.length > lastCareer && cl[0] && cl[0].result === 'w') confetti();
+    lastCareer = cl.length;
+  }, 250);
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('zen')) LOOK.set('zen', false); });
+  const zenExit = el('button', 'zenexit', '✕ Exit zen'); zenExit.onclick = () => LOOK.set('zen', false); document.body.appendChild(zenExit);
+
+  window.ZW_EXTRAS = { arrows, pgnFromMoves, download, downloadBoard, boardCanvas, oddsFen, confetti, stamp };
+  ZW.arrows = arrows;
 })();
 </script>
 <script>
